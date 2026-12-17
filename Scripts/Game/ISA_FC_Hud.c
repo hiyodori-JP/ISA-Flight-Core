@@ -1367,6 +1367,8 @@ class ISA_FC_Hud
 		// the bombing solutions need the inertial set's velocity
 		if (weapons.Bombs() && m_Avionics.m_bNav)
 			BombSight(state, weapons);
+		if (weapons.Rockets())
+			RocketSight(weapons);
 		if (weapons.Maverick())
 			MaverickSight(weapons);
 		if (weapons.Harm())
@@ -1696,6 +1698,21 @@ class ISA_FC_Hud
 		Label(RIGHT_X, ROW_RANGE, Distance(harm.m_fRange), 0);
 		if (harm.m_bInRange)
 			Label(0, -10.7, "IN RNG");
+	}
+
+	//! Rockets: the pipper where they would hit now, with the range to it
+	protected void RocketSight(ISA_FC_FireControl weapons)
+	{
+		if (!weapons.m_bImpact)
+			return;
+		float x, y;
+		bool inside = Place(weapons.m_vImpact - m_vOrigin, x, y);
+		Ring(x, y, 0.5, 12);
+		Ring(x, y, 0.08, 6);
+		if (!inside)
+			Line(x - 1, y + 1.2, x + 1, y + 1.2);
+		m_bRanged = true;
+		Label(RIGHT_X, ROW_RANGE, Distance(vector.Distance(weapons.m_vImpact, m_vOrigin)), 0);
 	}
 
 	protected void BombSight(ISA_FC_State state, ISA_FC_FireControl weapons)
