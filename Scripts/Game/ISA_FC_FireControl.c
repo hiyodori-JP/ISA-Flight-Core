@@ -97,6 +97,8 @@ class ISA_FC_FireControl
 	protected bool m_bPickleDown;
 
 	// what the sights show
+	protected static const float ROCKET_INTERVAL = 0.12;   // [s] between rockets while the button is held
+	protected float m_fRocketWait;
 	bool m_bImpact;                      // CCIP and strafe: where it would come down
 	vector m_vImpact;
 	float m_fImpactTime;
@@ -163,6 +165,12 @@ class ISA_FC_FireControl
 	bool Maverick()
 	{
 		return Selected(ISA_FC_EWeapon.MAVERICK);
+	}
+
+	//! Rockets: fired along the nose, each press one, held a stream
+	bool Rockets()
+	{
+		return Selected(ISA_FC_EWeapon.ROCKET);
 	}
 
 	//! The PWR button of the stores page, for the missile selected
@@ -895,6 +903,16 @@ class ISA_FC_FireControl
 			Launch(state);
 		if (picked && (Maverick() || Harm()) && loadout.Count(m_Combat, m_sGround) > 0)
 			LaunchGround();
+		if (Rockets() && loadout.Count(m_Combat, m_sGround) > 0)
+		{
+			m_fRocketWait -= dt;
+			if (picked || pickle && m_fRocketWait <= 0)
+			{
+				m_Plane.RequestLaunch(m_sGround, RplId.Invalid(), vector.Zero);
+				m_fRocketWait = ROCKET_INTERVAL;
+			}
+			return;
+		}
 		if (!Bombs() || loadout.Count(m_Combat, m_sGround) == 0)
 			return;
 		ISA_FC_WeaponData bomb = m_Combat.m_Arsenal.Weapon(m_sGround);
@@ -1306,6 +1324,19 @@ class ISA_FC_FireControl
 		float previous = m_fToRelease;
 		m_fToRelease = -1;
 		m_bInZone = false;
+		if (Rockets() && !state.m_bOnGround)
+		{
+			ISA_FC_WeaponData rocket = m_Combat.m_Arsenal.Weapon(m_sGround);
+			vector hit;
+			float flight;
+			if (rocket)
+			{
+				m_bImpact = ISA_FC_Ordnance.RocketImpact(world, rocket, state.m_vPosition, state.m_vVelocity, state.m_vForward, 30, hit, flight);
+				m_vImpact = hit;
+				m_fImpactTime = flight;
+			}
+			return;
+		}
 		if (!Bombs() || state.m_bOnGround)
 			return;
 		ISA_FC_WeaponData bomb = m_Combat.m_Arsenal.Weapon(m_sGround);
