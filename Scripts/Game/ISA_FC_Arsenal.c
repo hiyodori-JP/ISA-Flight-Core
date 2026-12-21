@@ -269,6 +269,8 @@ class ISA_FC_StationData
 	float m_fPylonContact;
 	[Attribute("0", desc: "How far the station leans outboard about the fore and aft line: its stores hang square to the skin there [deg]", category: "Mount")]
 	float m_fCant;
+	[Attribute("-1", desc: "Moving part the station is on, by its place in the list of parts: what hangs there moves with it, as on a folding wing. -1: the airframe itself", category: "Mount")]
+	int m_iPart;
 
 	//! The station's own frame: x right, y up, z forward, turned outboard by its cant
 	void Frame(out vector mat[4])
