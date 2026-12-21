@@ -25,6 +25,48 @@ class ISA_FC_TwinSystems
 	protected static const int PUMP_R = 32;
 	protected static const int VENT = 64;
 
+	// The APU, where the cockpit has its switch (FC_APU): the engine cranks turn only on its air. It comes up to
+	// speed on the battery and, as on the Hornet, switches itself off a minute after both engines run
+	bool m_bApuFitted;
+	protected bool m_bApuOn;
+	protected float m_fApu;           // 0 stopped .. 1 at speed, READY
+	protected float m_fBothRunning;   // [s] both engines running with the APU still on
+	protected static const float APU_SPOOL = 10;
+	protected static const float APU_LINGER = 60;
+	// The throttles over their stop, from CUTOFF to IDLE (THR_IDLE): a cranked engine gets its fuel only there
+	protected bool m_bIdle;
+
+	bool ApuReady()
+	{
+		return m_fApu >= 1;
+	}
+
+	bool ApuRunning()
+	{
+		return m_fApu > 0;
+	}
+
+	//! The cockpit's throttle stop worked. Over it to IDLE; back from IDLE with the levers at idle to CUTOFF,
+	//! which breaks a start off or shuts the engines down
+	void Detent(ISA_FC_State state, float throttle)
+	{
+		if (!m_bIdle)
+		{
+			m_bIdle = true;
+			Combine(state);
+			return;
+		}
+		bool running = m_Left.m_eEngine == ISA_FC_EEngineState.RUNNING || m_Right.m_eEngine == ISA_FC_EEngineState.RUNNING;
+		if (running && throttle >= 0.05)
+			return;
+		m_bIdle = false;
+		m_bStartRight = false;
+		m_bStopLeft = false;
+		SetRun(state, m_Left, FEED_L, false);
+		SetRun(state, m_Right, FEED_R, false);
+		Combine(state);
+	}
+
 	bool MainPower(bool keyboardPower = false)
 	{
 		return keyboardPower || (m_iPower == ISA_VC_Power.MAIN && Generating());
@@ -159,8 +201,14 @@ class ISA_FC_TwinSystems
 		switch (id)
 		{
 			case "FC_CRANK":
+				if (m_bApuFitted && !ApuReady())
+					break;
 				if (value == 0) SetRun(state, m_Left, FEED_L, true);
 				if (value == 2) SetRun(state, m_Right, FEED_R, true);
+				break;
+			case "FC_APU":
+				m_bApuOn = value > 0;
+				m_fBothRunning = 0;
 				break;
 			case "FC_ENGINE_L": SetRun(state, m_Left, FEED_L, value > 0); break;
 			case "FC_ENGINE_R": SetRun(state, m_Right, FEED_R, value > 0); break;
@@ -202,12 +250,14 @@ class ISA_FC_TwinSystems
 		switches.Follow("FC_CABIN", (m_iOff & VENT) == 0);
 		switches.Follow("FC_LIMIT_L", m_iLimitL);
 		switches.Follow("FC_LIMIT_R", m_iLimitR);
+		if (m_bApuFitted)
+			switches.Follow("FC_APU", m_bApuOn);
 	}
 
 	protected void Combine(ISA_FC_State state)
 	{
 		state.m_eEngine = Math.MaxInt(m_Left.m_eEngine, m_Right.m_eEngine);
-		state.m_bThrottleIdle = state.m_eEngine == ISA_FC_EEngineState.RUNNING;
+		state.m_bThrottleIdle = m_bIdle || state.m_eEngine == ISA_FC_EEngineState.RUNNING;
 		state.m_fRpm = Math.Max(m_Left.m_fRpm, m_Right.m_fRpm);
 		state.m_fAfterburner = Math.Max(m_Left.m_fAfterburner, m_Right.m_fAfterburner);
 		state.m_fNozzlePosition = Math.Max(m_Left.m_fNozzlePosition, m_Right.m_fNozzlePosition);
@@ -236,6 +286,9 @@ class ISA_FC_TwinSystems
 	{
 		side.m_bCrashed = state.m_bCrashed;
 		side.m_fFuel = state.m_fFuel;
+		// with a throttle stop in the cockpit, a cranked engine waits at 20 % for the levers at IDLE
+		side.m_bDetent = state.m_bDetent;
+		side.m_bThrottleIdle = m_bIdle || side.m_eEngine == ISA_FC_EEngineState.RUNNING;
 		if (side.m_eEngine == ISA_FC_EEngineState.STARTING && m_iPower == 0)
 			ISA_FC_Engine.Toggle(side);
 		side.m_fThrust = engine.Run(side, data, lever, density, mach, dt, 1);
@@ -243,6 +296,7 @@ class ISA_FC_TwinSystems
 
 	float Step(ISA_FC_JetEngine engine, ISA_FC_State state, ISA_FC_EngineData data, float lever, float density, float mach, float dt)
 	{
+		Apu(dt);
 		StepSide(engine, state, m_Left, data, Throttle(lever, false) * m_iLimitL * 0.1, density, mach, dt);
 		StepSide(engine, state, m_Right, data, Throttle(lever, true) * m_iLimitR * 0.1, density, mach, dt);
 		// Carry fractional losses smaller than the precision of a full tank between solver ticks.
@@ -274,6 +328,24 @@ class ISA_FC_TwinSystems
 		}
 		Combine(state);
 		return state.m_fThrust;
+	}
+
+	protected void Apu(float dt)
+	{
+		if (!m_bApuFitted)
+			return;
+		if (m_bApuOn && BatteryPower())
+			m_fApu = Math.Min(1, m_fApu + dt / APU_SPOOL);
+		else
+			m_fApu = Math.Max(0, m_fApu - dt / 4);
+		if (m_bApuOn && m_Left.m_eEngine == ISA_FC_EEngineState.RUNNING && m_Right.m_eEngine == ISA_FC_EEngineState.RUNNING)
+		{
+			m_fBothRunning += dt;
+			if (m_fBothRunning >= APU_LINGER)
+				m_bApuOn = false;
+		}
+		else
+			m_fBothRunning = 0;
 	}
 
 	// Switch settings and engine modes are kept separate from the base aircraft state flags.

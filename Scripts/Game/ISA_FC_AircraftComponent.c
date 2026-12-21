@@ -374,6 +374,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			{
 				if (fitted.m_sId == "THR_IDLE")
 					m_State.m_bDetent = true;
+				if (fitted.m_sId == "FC_APU" && m_State.m_Twin)
+					m_State.m_Twin.m_bApuFitted = true;
 			}
 		}
 		s_aAll.Insert(this);
@@ -866,6 +868,11 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! The throttle over its stop: CUTOFF to IDLE and back. A running engine is shut down only with the lever at idle
 	void ThrottleDetent()
 	{
+		if (m_State.m_Twin)
+		{
+			m_State.m_Twin.Detent(m_State, m_Inputs.m_fThrottle);
+			return;
+		}
 		if (m_State.m_eEngine == ISA_FC_EEngineState.RUNNING)
 		{
 			if (m_Inputs.m_fThrottle < 0.05)
