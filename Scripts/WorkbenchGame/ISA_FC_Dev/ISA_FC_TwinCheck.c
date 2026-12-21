@@ -177,8 +177,12 @@ class ISA_FC_TwinTests
 		s.m_fProbe = 0.62;
 		s.m_fAfterburner = 0.91;
 		s.m_fNozzlePosition = 0.37;
+		s.m_fFold = 0.58;
+		input.m_bFold = true;
 		ISA_FC_FlightFrame.Pack(frame, 17, input, s);
-		Check(frame.Count() == ISA_FC_FlightFrame.WORDS && frame[0] == 17 && ISA_FC_FlightFrame.Restore(frame, controls, peer), "flight frame");
+		Check(frame.Count() == ISA_FC_FlightFrame.GEOMETRY_WORDS && frame[0] == 17 && ISA_FC_FlightFrame.Restore(frame, controls, peer), "flight frame");
+		Check(Math.AbsFloat(peer.m_fFold - 0.58) < 0.002 && controls.m_bFold, "folding wings mid-travel and order");
+		input.m_bFold = false;
 		Check(Math.AbsFloat(ISA_FC_Engine.Nozzle(peer, 0.6) - 0.37) < 0.00001, "single engine mid-travel");
 		Check(Math.AbsFloat(peer.m_fSpeed - s.m_fSpeed) < 0.011 && Math.AbsFloat(peer.m_fIndicated - s.m_fIndicated) < 0.011
 			&& Math.AbsFloat(peer.m_fMach - s.m_fMach) < 0.00006, "airspeed indications");
@@ -206,6 +210,9 @@ class ISA_FC_TwinTests
 		ISA_FC_FlightFrame.Restore(frame, controls, peer);
 		Check(Math.AbsFloat(peer.m_Twin.m_Left.m_fNozzlePosition - 0.31) < 0.00001
 			&& peer.m_Twin.m_Right.m_fNozzlePosition == 1, "independent nozzle positions");
+		frame.Resize(ISA_FC_FlightFrame.WORDS);
+		peer.m_fFold = 0.25;
+		Check(ISA_FC_FlightFrame.Restore(frame, controls, peer) && peer.m_fFold == 0.25, "previous frame leaves the wings as they are");
 		frame.Resize(ISA_FC_FlightFrame.INSTRUMENT_WORDS);
 		Check(ISA_FC_FlightFrame.Restore(frame, controls, peer) && peer.m_fNozzlePosition < 0
 			&& peer.m_Twin.m_Left.m_fNozzlePosition < 0 && peer.m_Twin.m_Right.m_fNozzlePosition < 0,

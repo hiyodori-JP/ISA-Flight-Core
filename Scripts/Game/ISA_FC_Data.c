@@ -90,6 +90,13 @@ class ISA_FC_AeroData
 	[Attribute("0.6", desc: "Swept: wave drag times this", category: "Sweep")]
 	float m_fSweptWaveDrag;
 
+	[Attribute("0", desc: "Wings that fold for the deck. They move only standing still on the ground with hydraulic pressure", category: "Fold")]
+	bool m_bWingFold;
+	[Attribute("15", desc: "Seconds to fold or to spread the wings", category: "Fold")]
+	float m_fFoldTime;
+	[Attribute("1", desc: "Folded: lift slope and flap lift times this", category: "Fold")]
+	float m_fFoldedLift;
+
 	[Attribute("0.35", desc: "Added lift coefficient with full flaps", category: "Flaps")]
 	float m_fFlapLift;
 	[Attribute("0.045", desc: "Added drag coefficient with full flaps", category: "Flaps")]

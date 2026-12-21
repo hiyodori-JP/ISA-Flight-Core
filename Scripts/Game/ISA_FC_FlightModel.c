@@ -220,6 +220,16 @@ class ISA_FC_FlightModel
 			canopy = 1;
 		state.m_fCanopy = ISA_FC_Math.Approach(state.m_fCanopy, canopy, dt * 0.2);
 
+		// folding wings move as ordered only standing still on the ground with hydraulic pressure; else they stay put
+		ISA_FC_AeroData aero = m_Data.m_Aero;
+		if (aero.m_bWingFold && state.m_bOnGround && state.m_vVelocity.LengthSq() < 1 && state.Hydraulics())
+		{
+			float fold = 0;
+			if (inputs.m_bFold)
+				fold = 1;
+			state.m_fFold = ISA_FC_Math.Approach(state.m_fFold, fold, dt / Math.Max(1, aero.m_fFoldTime));
+		}
+
 		// without hydraulic pressure the surfaces stay where they were left
 		if (state.Hydraulics())
 		{
@@ -244,7 +254,7 @@ class ISA_FC_FlightModel
 		ISA_FC_AeroData aero = m_Data.m_Aero;
 		float mach = state.m_fMach;
 
-		float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep);
+		float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep) * Math.Lerp(1, aero.m_fFoldedLift, state.m_fFold);
 		float flapLift = aero.m_fFlapLift * state.m_fFlaps * swept;
 		float slope = aero.m_fLiftSlope * swept * Math.Lerp(1, aero.m_fSupersonicLiftFactor, ISA_FC_Math.Share(mach, 1, 1.8));
 		float lift = aero.m_fLiftZero + slope * alpha + flapLift;
@@ -389,7 +399,7 @@ class ISA_FC_FlightModel
 					// the angle where the wing carries the weight as she is banked and pitched
 					ISA_FC_AeroData aero = m_Data.m_Aero;
 					float needed = mass * ISA_FC_Math.GRAVITY * state.m_vUp[1] / Math.Max(1, pressure * aero.m_fWingArea);
-					float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep);
+					float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep) * Math.Lerp(1, aero.m_fFoldedLift, state.m_fFold);
 					trim = (needed - aero.m_fLiftZero - aero.m_fFlapLift * state.m_fFlaps * swept) / Math.Max(0.5, aero.m_fLiftSlope * swept);
 					trim = Math.Clamp(trim, -5 * Math.DEG2RAD, (aero.m_fStallAngle - 6) * Math.DEG2RAD);
 				}

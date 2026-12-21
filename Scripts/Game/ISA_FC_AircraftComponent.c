@@ -1417,6 +1417,10 @@ class ISA_FC_AircraftComponent : ScriptComponent
 					if ((value & ISA_FC_FlightFrame.DECK_FRAME) != 0)
 						count = ISA_FC_FlightFrame.WORDS;
 				}
+				// the deck word announces the airframe's geometry after it
+				if (word == ISA_FC_FlightFrame.WORDS - 1 && count == ISA_FC_FlightFrame.WORDS
+					&& (value & ISA_FC_FlightFrame.GEOMETRY_FRAME) != 0)
+					count = ISA_FC_FlightFrame.GEOMETRY_WORDS;
 				frame.Insert(value);
 			}
 		}

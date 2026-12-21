@@ -19,6 +19,7 @@ class ISA_FC_Inputs
 	bool m_bLaunchBarDown;             // Carrier Ops command, also carried in replicated flight state
 	bool m_bCanopy;        // canopy ordered open
 	bool m_bProbe;         // refuelling probe ordered out
+	bool m_bFold;          // wings ordered folded
 	float m_fBrake;        // larger wheel demand, 0..1
 	protected float m_fBrakeSplit;
 	bool m_bParkingBrake = true;
@@ -109,13 +110,31 @@ class ISA_FC_FlightFrame
 	static const int INSTRUMENT_WORDS = 7;
 	static const int NOZZLE_WORDS = 8;
 	static const int WORDS = 9;
+	static const int GEOMETRY_WORDS = 10;
 	static const int DECK_FRAME = 1 << 30; // extension marker in the surface word
+	static const int GEOMETRY_FRAME = 1 << 30; // extension marker in the deck word: a tenth word follows
 	protected static const int KEYBOARD_POWER = 1 << 25; // in the deck word
+	protected static const int FOLD_ORDER = 256; // in the geometry word, above the travel
 
 	static bool Valid(array<int> frame)
 	{
-		return frame && (frame.Count() == WORDS || frame.Count() == NOZZLE_WORDS || frame.Count() == INSTRUMENT_WORDS || frame.Count() == 3)
-			&& frame[0] >= 0 && frame[1] >= 0 && frame[2] >= 0;
+		return frame && (frame.Count() == GEOMETRY_WORDS || frame.Count() == WORDS || frame.Count() == NOZZLE_WORDS
+			|| frame.Count() == INSTRUMENT_WORDS || frame.Count() == 3) && frame[0] >= 0 && frame[1] >= 0 && frame[2] >= 0;
+	}
+
+	//! The tenth word, the moving shape of the airframe: travel of the folding wings in bits 0..7 and their order in
+	//! bit 8. Bits 9..30 stay free for other folding or moving geometry
+	static int Geometry(ISA_FC_Inputs input, ISA_FC_State state)
+	{
+		int word = Travel(state.m_fFold);
+		if (input.m_bFold) word |= FOLD_ORDER;
+		return word;
+	}
+
+	static void RestoreGeometry(ISA_FC_Inputs input, ISA_FC_State state, int word)
+	{
+		state.m_fFold = Fraction(word);
+		input.m_bFold = (word & FOLD_ORDER) != 0;
 	}
 
 	protected static int Pair(float low, float high)
@@ -154,7 +173,8 @@ class ISA_FC_FlightFrame
 			deck |= 1 << 24;
 		if (state.m_bKeyboardPower)
 			deck |= KEYBOARD_POWER;
-		frame.Insert(deck);
+		frame.Insert(deck | GEOMETRY_FRAME);
+		frame.Insert(Geometry(input, state));
 	}
 
 	// Enforce promotes bitwise expressions to floats inside float arithmetic.
@@ -202,7 +222,7 @@ class ISA_FC_FlightFrame
 		int openings;
 		if (frame.Count() >= NOZZLE_WORDS) openings = frame[7];
 		RestoreNozzles(state, openings);
-		if (frame.Count() == WORDS)
+		if (frame.Count() >= WORDS)
 		{
 			int deck = frame[8];
 			state.m_fLaunchBar = Fraction(deck);
@@ -210,6 +230,8 @@ class ISA_FC_FlightFrame
 			input.m_bLaunchBarDown = (deck & (1 << 24)) != 0;
 			state.m_bKeyboardPower = (deck & KEYBOARD_POWER) != 0;
 		}
+		// an older frame has no tenth word: the wings stay as they are
+		if (frame.Count() == GEOMETRY_WORDS) RestoreGeometry(input, state, frame[9]);
 		if (frame.Count() < INSTRUMENT_WORDS) return false;
 		state.m_fSpeed = Low(frame[3]) / 50.0;
 		state.m_fIndicated = High(frame[3]) / 50.0;
@@ -282,6 +304,7 @@ class ISA_FC_State
 	int m_iWheelContacts;  // contacts for the first 16 configured wheels
 	float m_fCanopy;       // 0 shut .. 1 open
 	float m_fProbe;        // refuelling probe, 0 stowed .. 1 out
+	float m_fFold;         // folding wings, 0 spread .. 1 folded
 	bool m_bPanelOff;      // display power for the observer
 	bool m_bKeyboardPower; // master power of aircraft with keyboard startup
 	float m_fSweep;        // 0 spread .. 1 swept
