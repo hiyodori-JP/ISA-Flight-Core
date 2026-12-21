@@ -279,7 +279,6 @@ class ISA_FC_TwinTests
 		state.m_fSurfacePitch = 1;
 		state.m_fSurfaceRoll = -1;
 		state.m_bSurfaces = true;
-		state.m_bEpu = true;
 		state.m_fFlaps = 0.5;
 		state.m_fAirbrake = 0.8;
 		int controls = ISA_FC_ControlPose.Controls(input);
@@ -290,7 +289,7 @@ class ISA_FC_TwinTests
 		ISA_FC_ControlPose.Restore(input, peer, controls, surfaces);
 		Check(input.m_fPitch == -1 && input.m_fRoll == 0 && Math.AbsFloat(input.m_fYaw - 0.82) < 0.008, "pilot axes");
 		Check(Math.AbsFloat(input.Pedal(-1) - 0.48) < 0.017 && Math.AbsFloat(input.Pedal(1) - 0.19) < 0.017, "pedal channels");
-		Check(peer.m_bSurfaces && peer.m_bEpu && peer.m_fSurfacePitch == 1 && peer.m_fSurfaceRoll == -1 && peer.m_fSurfaceYaw == 0, "independent surface axes");
+		Check(peer.m_bSurfaces && peer.m_fSurfacePitch == 1 && peer.m_fSurfaceRoll == -1 && peer.m_fSurfaceYaw == 0, "independent surface axes");
 		Check(peer.m_fFlaps == 0.5 && Math.AbsFloat(peer.m_fAirbrake - 0.8) < 0.001, "partial flap and speed brake travel");
 		CheckFlightFrame(input, state);
 	}

@@ -193,6 +193,30 @@ class ISA_FC_Radar
 		return Find(m_Bug);
 	}
 
+	ISA_FC_Track GuidanceTrack(RplId id, ISA_FC_ERadarGuidance guidance)
+	{
+		if (!m_bRadiating || !IsAirMode())
+			return null;
+		ISA_FC_Track track = Find(id);
+		if (!track)
+			return null;
+		if (guidance == ISA_FC_ERadarGuidance.TWS_ACTIVE)
+		{
+			if (m_eMode == ISA_FC_ERadar.TWS && !m_bSingle && track.m_iHits >= 2 && !track.m_bCoasting)
+				return track;
+			return null;
+		}
+		if (!m_bSingle || m_Bug != id || !track.m_bConfirmed || m_fNow - track.m_fChecked > 0.4)
+			return null;
+		vector point = track.At(m_fNow);
+		float az, el;
+		Angles(m_Own, point - m_Own.m_vPosition, true, az, el);
+		if (Math.AbsFloat(az) > m_Data.m_fGimbal || Math.AbsFloat(el) > m_Data.m_fGimbal
+			|| !ISA_FC_Sensor.GroundClear(GetGame().GetWorld(), m_Own.m_vPosition, point))
+			return null;
+		return track;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	//! Azimuth and elevation of a direction [deg]. Body: from the nose; else from the heading and the horizon
 	static void Angles(ISA_FC_State own, vector way, bool body, out float azimuth, out float elevation)

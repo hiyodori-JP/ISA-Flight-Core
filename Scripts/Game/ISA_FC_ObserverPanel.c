@@ -9,12 +9,14 @@ class ISA_FC_ObserverPanel
 	protected int m_iHover = -1;
 	protected float m_fLastWheel;
 	protected bool m_bInside;
+	protected bool m_bClickable;
 
 	void ISA_FC_ObserverPanel(ISA_FC_AircraftComponent plane, ISA_FC_DisplayStation station)
 	{
 		m_Plane = plane;
 		m_Station = station;
 		ISA_FC_CockpitData layout = plane.GetData().m_Cockpit;
+		m_bClickable = layout.m_bClickable;
 		ISA_FC_CockpitData panel = new ISA_FC_CockpitData();
 		panel.m_aSwitches = layout.m_aObserverSwitches;
 		panel.m_vPanelLight = layout.m_vObserverPanelLight;
@@ -38,21 +40,18 @@ class ISA_FC_ObserverPanel
 
 	protected bool Available()
 	{
-		MenuManager menus = GetGame().GetMenuManager();
-		if (menus && (menus.IsAnyDialogOpen() || (menus.IsAnyMenuOpen() && !ISA_FC_CockpitMenu.CursorOut())))
-			return false;
-		return m_bInside && !SCR_EditorManagerEntity.IsOpenedInstance() && m_Plane.RearView(SCR_PlayerController.GetLocalControlledEntity());
+		return m_bInside && !ISA_FC_SeatInput.MenuBlocks() && m_Plane.RearView(SCR_PlayerController.GetLocalControlledEntity());
 	}
 
 	protected void Cursor()
 	{
-		if (Available())
+		if (m_bClickable && Available())
 			ISA_FC_CockpitMenu.Toggle();
 	}
 
 	protected void Click()
 	{
-		if (!Available())
+		if (!m_bClickable || !Available())
 			return;
 		if (ISA_FC_CockpitMenu.CursorOut())
 		{
@@ -95,8 +94,8 @@ class ISA_FC_ObserverPanel
 	void UpdateSystems(ISA_FC_State state)
 	{
 		bool main = !state.m_bPanelOff && state.m_fRpm > 0.55;
-		if (state.m_Twin) main = state.m_Twin.MainPower();
-		if (state.m_Twin && !m_Plane.GetData().m_Combat && m_Station.Screen(2))
+		if (state.m_Twin) main = state.m_Twin.MainPower(state.m_bKeyboardPower);
+		if (state.m_Twin && m_Station.Screen(2))
 			m_Station.DisplaySupply(m_Keys, main);
 		m_Station.UpdatePower(main, state, null);
 		m_Station.UpdateNavigation(state, main);
@@ -125,7 +124,9 @@ class ISA_FC_ObserverPanel
 		}
 		InputManager input = GetGame().GetInputManager();
 		input.ActivateContext("ISA_FC_ObserverContext");
-		if (state.m_Twin && !m_Plane.GetData().m_Combat && m_Station.Screen(2))
+		if (m_bClickable)
+			input.ActivateContext("ISA_FC_ClickableCockpitContext");
+		if (state.m_Twin && m_Station.Screen(2))
 			m_Station.TwinKeys(input, m_Keys, m_Plane, dt);
 		float bindingTime = ISA_FC_Sensor.Now();
 		foreach (ISA_FC_PanelBinding binding : m_PanelBindings.m_aEntries)
@@ -135,6 +136,15 @@ class ISA_FC_ObserverPanel
 				binding.LinkedLights(m_Keys);
 				PressAt(binding.m_iIndex, binding.m_iWay);
 			}
+		}
+		if (!m_bClickable)
+		{
+			int step = m_Keys.KeyboardPanel(input);
+			int index = m_Keys.KeyboardControl();
+			if (step != 0)
+				PressAt(index, step);
+			m_Keys.Draw(index, false, 24, 120, true);
+			return;
 		}
 		bool cursor = ISA_FC_CockpitMenu.CursorOut();
 		float x = GetGame().GetWorkspace().GetWidth() * 0.5;

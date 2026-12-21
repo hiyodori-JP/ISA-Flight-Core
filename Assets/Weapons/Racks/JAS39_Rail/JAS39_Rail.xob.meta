@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{5A39C0DE00005A01}Assets/Weapons/Racks/JAS39_Rail/JAS39_Rail.xob"
+ Name "{5A39C0DE00005A01}ISA Flight Core/Assets/Weapons/Racks/JAS39_Rail/JAS39_Rail.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{5A39C0DE00005A02}" {
      SourceMaterial "JAS39_Tank"
-     AssignedMaterial "{5A39C0DE00005A22}Assets/Weapons/Racks/JAS39_Rail/Data/JAS39_Rail.emat"
+     AssignedMaterial "{5A39C0DE00005A22}ISA Flight Core/Assets/Weapons/Racks/JAS39_Rail/Data/JAS39_Rail.emat"
     }
    }
    MeshParams {

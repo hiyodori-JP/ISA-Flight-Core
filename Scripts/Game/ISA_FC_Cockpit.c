@@ -38,7 +38,8 @@ class ISA_FC_Cockpit
 		m_Screens.SetLocalTransform(mat);
 		m_Screens.Update();
 		m_wTarget.SetRenderTarget(m_Screens);
-		m_Mfd = new ISA_FC_Mfd(content, home);
+		ISA_FC_AircraftComponent plane = ISA_FC_AircraftComponent.Cast(owner.FindComponent(ISA_FC_AircraftComponent));
+		m_Mfd = new ISA_FC_Mfd(content, home, plane);
 		m_Mfd.ConfigureDisplays(data, observer);
 		m_Gauges = new ISA_FC_Gauges(owner, data);
 		Show(false);

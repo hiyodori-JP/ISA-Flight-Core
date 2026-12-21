@@ -47,7 +47,7 @@ class ISA_FC_CockpitMenu : ChimeraMenuBase
 	{
 		super.OnMenuUpdate(tDelta);
 		InputManager input = GetGame().GetInputManager();
-		input.ActivateContext("MenuWithEditorContext");
+		input.ActivateContext("ISA_FC_CursorMenuContext");
 	}
 
 	override void OnMenuClose()

@@ -136,6 +136,8 @@ class ISA_FC_Effects
 	protected ref ISA_FC_Effect m_TipRight;
 	protected ref ISA_FC_Effect m_StrakeLeft;
 	protected ref ISA_FC_Effect m_StrakeRight;
+	protected ref ISA_FC_Effect m_WingVapourLeft;
+	protected ref ISA_FC_Effect m_WingVapourRight;
 	protected ref ISA_FC_Effect m_Cone;
 	protected ref array<vector> m_aNozzleAt = {};
 	protected ref array<vector> m_aTyres = {};
@@ -145,6 +147,7 @@ class ISA_FC_Effects
 	protected ISA_FC_PartData m_SwingWing;
 	protected float m_fTips;
 	protected float m_fRoots;
+	protected float m_fWingVapour;
 	protected float m_fBodyCloud;
 	protected float m_fLastCloudTime;
 	protected bool m_bGround;
@@ -184,6 +187,12 @@ class ISA_FC_Effects
 			vector strake = fx.m_vStrake;
 			m_StrakeRight = Make(STRAKE_RIGHT, strake);
 			m_StrakeLeft = Make(STRAKE_LEFT, Vector(-strake[0], strake[1], strake[2]));
+		}
+		if (fx.m_bWingVapour)
+		{
+			vector wing = fx.m_vWingVapour;
+			m_WingVapourRight = Make(STRAKE_RIGHT, wing);
+			m_WingVapourLeft = Make(STRAKE_LEFT, Vector(-wing[0], wing[1], wing[2]));
 		}
 		m_Cone = Make(CONE, fx.m_vBody);
 		foreach (ISA_FC_Wheel wheel : data.m_Gear.m_aWheels)
@@ -330,7 +339,8 @@ class ISA_FC_Effects
 		float tips = 0;
 		float strakes = 0;
 		float cone = 0;
-		if (!state.m_bOnGround && state.m_fSpeed > 80)
+		bool airborneFast = !state.m_bOnGround && state.m_fSpeed > 80;
+		if (airborneFast)
 		{
 			tips = Math.Max(ISA_FC_Math.Share(state.m_fLoad * wet, 3.8, 6.5), ISA_FC_Math.Share(alpha * wet, 13, 22));
 			strakes = ISA_FC_Math.Share(state.m_fLoad * wet, 4.8, 8) * ISA_FC_Math.Share(alpha, 8, 15);
@@ -366,6 +376,17 @@ class ISA_FC_Effects
 		{
 			m_StrakeLeft.Show(owner, strakes, 0.5 + 0.5 * strakes);
 			m_StrakeRight.Show(owner, strakes, 0.5 + 0.5 * strakes);
+		}
+		if (m_WingVapourLeft)
+		{
+			float wingVapour = 0;
+			if (airborneFast)
+				wingVapour = ISA_FC_Math.Share(state.m_fLoad * wet, 4.5, 8) * ISA_FC_Math.Share(alpha, 9, 16);
+			m_fWingVapour = Math.Lerp(m_fWingVapour, wingVapour, response);
+			float size = 0.5 + 0.5 * m_fWingVapour;
+			// Keep the reused emitter offsets close to the upper wing.
+			m_WingVapourLeft.Show(owner, m_fWingVapour, size, 0.55);
+			m_WingVapourRight.Show(owner, m_fWingVapour, size, 0.55);
 		}
 		m_Cone.Show(owner, cone, 0.7 + 0.3 * cone);
 

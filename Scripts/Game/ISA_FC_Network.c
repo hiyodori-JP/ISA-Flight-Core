@@ -61,6 +61,19 @@ modded class SCR_PlayerController
 			plane.ServerLaunch(weapon, target, position, velocity, forward, aim, code);
 	}
 
+	void ISA_FC_AskMissileSupport(RplId aircraft, int serial, bool tracking, vector point, vector velocity)
+	{
+		Rpc(ISA_FC_RpcAsk_MissileSupport, aircraft, serial, tracking, point, velocity);
+	}
+
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void ISA_FC_RpcAsk_MissileSupport(RplId aircraft, int serial, bool tracking, vector point, vector velocity)
+	{
+		ISA_FC_AircraftComponent plane = ISA_FC_Flown(aircraft);
+		if (plane)
+			plane.ServerMissileSupport(serial, tracking, point, velocity);
+	}
+
 	void ISA_FC_AskGun(RplId aircraft, vector position, vector velocity, vector forward, int count)
 	{
 		Rpc(ISA_FC_RpcAsk_Gun, aircraft, position, velocity, forward, count);

@@ -33,6 +33,8 @@ class ISA_FC_Switches
 	protected float m_fFuelTestRelease;
 	protected float m_fLampRelease;
 	protected int m_iPushed = -1;                   // the button shown pushed in, until m_fPressed
+	protected int m_iKeyboardControl = -1;
+	protected bool m_bKeyboardIncrease;
 
 	//------------------------------------------------------------------------------------------------
 	void ISA_FC_Switches(ISA_FC_AircraftComponent plane, ISA_FC_CockpitData data, Widget parent, array<int> localStates = null)
@@ -505,7 +507,51 @@ class ISA_FC_Switches
 
 	//------------------------------------------------------------------------------------------------
 	//! Rings and names the switch under the pointer. \param dot a mark where the eye aims, without a cursor
-	void Draw(int index, bool dot, float x, float y)
+	int KeyboardControl()
+	{
+		return m_iKeyboardControl;
+	}
+
+	protected int NextKeyboardControl(int current, int step)
+	{
+		int count = m_Data.m_aSwitches.Count();
+		for (int offset = 1; offset <= count; offset++)
+		{
+			int index = (current + step * offset + count) % count;
+			ISA_FC_SwitchData control = m_Data.m_aSwitches[index];
+			if (!control.m_bStaticOnly && control.m_sId != "MAIN_PWR")
+				return index;
+		}
+		return -1;
+	}
+
+	int KeyboardPanel(InputManager input)
+	{
+		input.ActivateContext("ISA_FC_KeyboardPanelContext");
+		if (input.GetActionTriggered("ISA_FC_KeyboardPanel"))
+		{
+			if (m_iKeyboardControl >= 0)
+				m_iKeyboardControl = -1;
+			else
+				m_iKeyboardControl = NextKeyboardControl(-1, 1);
+		}
+		bool increase = input.GetActionValue("ISA_FC_PanelIncrease") > 0.5;
+		bool pressed = increase && !m_bKeyboardIncrease;
+		m_bKeyboardIncrease = increase;
+		if (m_iKeyboardControl < 0)
+			return 0;
+		if (input.GetActionTriggered("ISA_FC_PanelPrevious"))
+			m_iKeyboardControl = NextKeyboardControl(m_iKeyboardControl, -1);
+		else if (input.GetActionTriggered("ISA_FC_PanelNext"))
+			m_iKeyboardControl = NextKeyboardControl(m_iKeyboardControl, 1);
+		else if (input.GetActionTriggered("ISA_FC_PanelDecrease"))
+			return -1;
+		else if (pressed)
+			return 1;
+		return 0;
+	}
+
+	void Draw(int index, bool dot, float x, float y, bool keyboard = false)
 	{
 		m_aCommands.Clear();
 		if (m_fFuelTestRelease > 0 && ISA_FC_Sensor.Now() >= m_fFuelTestRelease)
@@ -529,36 +575,41 @@ class ISA_FC_Switches
 		if (index >= 0)
 		{
 			ISA_FC_SwitchData data = m_Data.m_aSwitches[index];
-			vector drawn = m_aProjected[index];
+			vector drawn = Vector(x, y, 0);
+			if (!keyboard)
+				drawn = m_aProjected[index];
 			float sx = drawn[0];
 			float sy = drawn[1];
 			float radius = drawn[2];
 			int colour = 0xFFE8F0E8;
 			if (ISA_FC_Sensor.Now() < m_fPressed)
 				colour = 0xFF40FF60;
-			Ring(sx, sy, radius, colour);
+			if (!keyboard)
+				Ring(sx, sy, radius, colour);
 			// with where it stands now
-			string words = data.m_sName;
+			string name = WidgetManager.Translate(data.m_sName);
+			string words = name;
 			array<string> places = {};
-			data.m_sPlaces.Split("|", places, false);
+			string detents = WidgetManager.Translate(data.m_sPlaces);
+			detents.Split("|", places, false);
 			int state = m_aStates[index];
 			if (state >= 0 && state < places.Count())
 				words = string.Format("%1 : %2", words, places[state]);
 			if (data.m_sId.IndexOf("FC_THROTTLE_") == 0)
-				words = string.Format("%1  %2", data.m_sName, state);
+				words = string.Format("%1  %2", name, state);
 			if (data.m_sId == "FC_REF_HDG" || data.m_sId == "FC_REF_CRS")
-				words = string.Format("%1  %2 DEG", data.m_sName, state.ToString(3));
+				words = string.Format("%1  %2 DEG", name, state.ToString(3));
 			if (data.m_sId == "FC_QNH" || data.m_sId == "FC_BARO")
 			{
 				int pressure = 2500 + state;
 				if (data.m_sId == "FC_BARO") pressure += 300;
 				int fraction = pressure % 100;
-				words = string.Format("%1  %2.%3 inHg", data.m_sName, pressure / 100, fraction.ToString(2));
+				words = string.Format("%1  %2.%3 inHg", name, pressure / 100, fraction.ToString(2));
 			}
 			m_wName.SetText(words);
 			FrameSlot.SetPos(m_wName, m_Workspace.DPIUnscale(sx + radius + 6), m_Workspace.DPIUnscale(sy - radius - 6));
 			named = true;
-			if (dot)
+			if (dot && !keyboard)
 				Ring(x, y, 2, colour);
 		}
 		m_wName.SetVisible(named);

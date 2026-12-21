@@ -251,6 +251,34 @@ EXT_GEAR.update({
 })
 EXTERIOR.update(EXT_GEAR)
 
+LIGHT_DOORS = ("MainDoors", "MainDoorR")
+
+
+def door_lights(kind, pitch, radius, intensity, cone):
+    for sign, name in zip((-1, 1), LIGHT_DOORS):
+        hinge, axis, drive = EXT_GEAR[name]
+        # Convert the lens and beam in the fully open pose to the door model's frame.
+        lens = (sign * 0.742, 1.382, 0.789)
+        offset = tuple(a - b for a, b in zip(lens, hinge))
+        at = turn(offset, axis, -drive["door"])
+        aim = turn((0, pitch, 1), axis, -drive["door"])
+        yield kind, at, radius, intensity, dict(m_sAttachment=name, m_vDirection=aim, m_fCone=cone)
+
+
+LIGHTS = (
+    # The wing skin reaches x = -4.674/+4.678 at this station.
+    ("NAV_RED", (-4.718, 1.93, -0.30), 6, 4, dict(m_vColor=(1, .03, .02))),
+    ("NAV_GREEN", (4.718, 1.93, -0.30), 6, 4, dict(m_vColor=(.03, 1, .25))),
+    ("NAV_RED", (-0.765, 1.542, 3.415), 3, 2.5, dict(m_vColor=(1, .03, .02))),
+    ("NAV_GREEN", (0.765, 1.542, 3.415), 3, 2.5, dict(m_vColor=(.03, 1, .25))),
+    ("NAV_WHITE", (0, 4.85, -6.47), 4, 3, dict(m_vColor=(1, .97, .9))),
+    *(("FORMATION", at, 1.2, 1.5, dict(m_vColor=(.35, 1, .2))) for at in (
+        (-4.70, 1.99, -1.2), (4.70, 1.99, -1.2), (-0.06, 4.20, -5.4), (0.06, 4.20, -5.4))),
+    ("BEACON", (0, 5.231, -6.002), 20, 8, dict(m_vColor=(1, .97, .9))),
+    *door_lights("LANDING", -0.10, 220, 9, 28),
+    *door_lights("TAXI", -0.22, 80, 7, 60),
+)
+
 # The nozzle of the blend: twelve outer flaps with an inner strip each (F-16-airframe.002 and .004 on top) and twelve
 # inner strips between them (.003, 15 degrees round). One of each is hung round the axis twelve times, each about the
 # front edge where it meets the ring; "nozzle" opens them from shut, as at full dry power, to wide, as at idle and
@@ -297,13 +325,19 @@ EXT_GUN = ext_place(-0.759, 4.579, 0.233)
 # The launcher rail of the stations under the wings, cut from the blend's F-16-rails (the one of station 8) and hung
 # from the hard point; an air to air missile's top touches its rails RAIL_DROP below the hard point, with its middle
 # RAIL_AHEAD ahead of it. On the tips the launcher is part of the airframe: the missile hangs outboard of its face
-RAIL_DROP, RAIL_AHEAD = 0.425, 0.37
-TIP_AHEAD, TIP_GAP = -0.10, 0.01
+RAIL_DROP, RAIL_AHEAD = 0.354, 0.37
+TIP_AHEAD = -0.10
+# The two faces of the built-in tip rails have different offsets from their FBX empties.
+TIP_CONTACT_X = {"1": .0235, "9": -.0195}
+MISSILE_ANGLES = (0, -3, 0)
 # below the hard points of the wings and the belly, where the feet of bombs, tanks and racks are: the depth of the
 # pylon. The pylon is drawn while one of those is on the station
-PYLON_DEPTH = {"3": 0.46, "4": 0.46, "5": 0.17, "5L": 0.335, "5R": 0.335, "6": 0.46, "7": 0.46}
+# The 5R drop clears the intake with the TGP's cooling housing. Its adapter is fitted to the intake in gen_missile_model.py.
+PYLON_DEPTH = {"3": 0.46, "4": 0.46, "5": 0.17, "5L": 0.232, "5R": 0.277, "6": 0.46, "7": 0.46}
 PYLON_STATIONS = ("3", "4", "6", "7")      # the ones with a drawn pylon
 PYLON_FOOT = 0.16
+# Bottom of the retaining shoe, measured above the store datum on F16C_Pylon.fbx.
+PYLON_CONTACT = 0.134
 # The hard points as the blend's empties have them (gen_f16_exterior.hard_points writes the file): where, and how far
 # a station leans outboard [deg], turned about the blend's y in Blender. Without the file, EXT_EMPTIES and no lean
 EMPTIES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "f16_empties.json")
@@ -314,11 +348,17 @@ if os.path.exists(EMPTIES_FILE):
     with open(EMPTIES_FILE, encoding="utf-8") as _f:
         for _name, _e in json.load(_f).items():
             EXT_EMPTIES[_name] = tuple(_e["at"])
-            if abs(_e["cant"]) > 0.05:
+            # The chin pods sit level even though the attachment points follow the skin.
+            if _name not in ("5L", "5R") and abs(_e["cant"]) > 0.05:
                 CANT[_name] = _e["cant"]
-# the chin stations of the intake: their pylons lean on the intake's side, but the pods (AAQ-33, ASQ-213) hang square
-for _name in ("5L", "5R"):
-    CANT.pop(_name, None)
+# Move the level TGP outboard to clear the nose gear door as it opens.
+_x, _y, _z = EXT_EMPTIES["5R"]
+EXT_EMPTIES["5R"] = (_x + 0.025, _y, _z)
+for _left, _right in (("1", "9"), ("2", "8"), ("3", "7"), ("4", "6")):
+    _lx, _ly, _lz = EXT_EMPTIES[_left]
+    _rx, _ry, _rz = EXT_EMPTIES[_right]
+    _x, _y, _z = (round(v / 2, 3) for v in (_rx - _lx, _ly + _ry, _lz + _rz))
+    EXT_EMPTIES[_left], EXT_EMPTIES[_right] = (-_x, _y, _z), (_x, _y, _z)
 RAIL, PYLON = 54, 55
 EXT_DROPPED = ("BrakeUpper", "BrakeLower", "Bays",
                "Hook")

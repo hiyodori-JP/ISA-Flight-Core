@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DE806}Assets/Vehicles/Planes/F16C/Data/F16C_Glass_BCR.edds"
+ Name "{6C2F1A7E9B4DE806}ISA Flight Core/Assets/Vehicles/Planes/F16C/Data/F16C_Glass_BCR.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

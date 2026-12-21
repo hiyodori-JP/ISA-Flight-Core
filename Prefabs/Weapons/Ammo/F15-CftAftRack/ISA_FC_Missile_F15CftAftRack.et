@@ -1,0 +1,10 @@
+GenericEntity {
+ ID "6C2F1A7E9B4DCF40"
+ components {
+  MeshObject "{6C2F1A7E9B4DCF41}" {
+   Object "{6C2F1A7E9B4DCF30}Assets/Weapons/Ammo/F15-CftAftRack/F15-CftAftRack.xob"
+  }
+  Hierarchy "{6C2F1A7E9B4DCF42}" {
+  }
+ }
+}

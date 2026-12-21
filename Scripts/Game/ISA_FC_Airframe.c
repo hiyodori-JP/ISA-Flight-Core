@@ -38,6 +38,12 @@ class ISA_FC_PartData
 	float m_fAirbrake;
 	[Attribute("0", desc: "Degrees with the arresting hook down")]
 	float m_fHook;
+	[Attribute("0", desc: "Degrees with the launch bar down")]
+	float m_fLaunchBar;
+	[Attribute("0", desc: "Vertical travel with the launch bar down [m]")]
+	float m_fLaunchBarTravel;
+	[Attribute(desc: "Name used by scripts to find this moving part")]
+	string m_sAttachment;
 	[Attribute("0", desc: "Degrees with the canopy open")]
 	float m_fCanopy;
 	[Attribute("0", desc: "Degrees with the refuelling probe out")]
@@ -128,6 +134,25 @@ class ISA_FC_Airframe
 	protected float m_fNozzleLeft, m_fNozzleRight;
 	protected float m_fTime = -1;                  // [ms]
 
+	IEntity FindAttachment(string attachment)
+	{
+		for (int i = 0; i < m_aEntities.Count(); i++)
+		{
+			if (m_aData[i].m_sAttachment == attachment && m_aEntities[i])
+				return m_aEntities[i];
+		}
+		return null;
+	}
+
+	bool AttachmentWorld(string attachment, vector offset, out vector point)
+	{
+		IEntity part = FindAttachment(attachment);
+		if (!part)
+			return false;
+		point = part.CoordToParent(offset);
+		return true;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	void Build(IEntity owner, array<ref ISA_FC_PartData> parts)
 	{
@@ -175,7 +200,7 @@ class ISA_FC_Airframe
 	}
 
 	void Update(IEntity owner, ISA_FC_GearData gear, ISA_FC_Environment environment, ISA_FC_State state, ISA_FC_Inputs inputs,
-		float nozzle, float idleRpm = -1, bool pilotControls = false, bool rearControls = false)
+		float nozzle, float idleRpm = -1, bool pilotControls = false, bool rearControls = false, bool externalLaunchBar = false)
 	{
 		float now = owner.GetWorld().GetWorldTime();
 		float dt = 0;
@@ -222,6 +247,8 @@ class ISA_FC_Airframe
 			if (part.m_iControlSeat == 2) shown = !rearControls;
 			if (part.m_bStowed)
 				shown = state.m_fGear < 0.02;
+			if (externalLaunchBar && part.m_fLaunchBar != 0)
+				shown = false;
 			if (shown != m_aShown[i])
 			{
 				m_aShown[i] = shown;
@@ -251,6 +278,7 @@ class ISA_FC_Airframe
 				opening = m_fNozzleLeft;
 			angle += part.m_fNozzle * opening + part.m_fHook * state.m_fHook + part.m_fCanopy * state.m_fCanopy
 				+ part.m_fProbe * state.m_fProbe + part.m_fSweep * state.m_fSweep;
+			angle += part.m_fLaunchBar * state.m_fLaunchBar;
 			if (part.m_fIntake > 0)
 			{
 				angle = Intake(state, part);
@@ -267,6 +295,7 @@ class ISA_FC_Airframe
 			float lift = 0;
 			if (part.m_bGear && part.m_fRetract != 0 && part.m_iParent < 0 && state.m_fGear > 0.95)
 				lift = Given(owner, gear, environment, part);
+			lift += part.m_fLaunchBarTravel * state.m_fLaunchBar;
 			if (part.m_fSpin > 0)
 				Roll(i, part, state, dt);
 

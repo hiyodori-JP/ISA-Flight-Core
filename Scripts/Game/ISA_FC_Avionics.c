@@ -60,8 +60,9 @@ class ISA_FC_Avionics
 	int m_iEcm;               // what the jammer does now: 0 nothing, else the XMIT setting it transmits with
 	bool m_bEcmEnable;        // the ECM ENABLE light: consent given, the pod ready
 	float m_fEcmWarm;         // [s] the pod has had power
+	bool m_bEcmToggle;
 	protected bool m_bEcmConsent;
-	protected bool m_bAutoConsent;    // CMS aft lets the CMDS dispense by itself in AUTO
+	protected bool m_bAutoConsent;
 	static const float ECM_WARM = 180;
 	int m_iHmcs = 3;          // the helmet's symbols: 0 off (the SYMBOLOGY INT knob at OFF, or no power), 1 to 3 brighter
 	bool m_bDedPower = true;
@@ -162,6 +163,7 @@ class ISA_FC_Avionics
 	protected int m_iChaffLeft;             // of the running programme
 	protected int m_iFlareLeft;
 	protected ref ISA_FC_Program m_Running;
+	protected bool m_bAutomaticSalvo;
 	protected int m_iChaffSalvo;
 	protected int m_iFlareSalvo;
 	protected float m_fChaffWait;
@@ -200,8 +202,19 @@ class ISA_FC_Avionics
 	bool m_bHackRunning;
 
 	//------------------------------------------------------------------------------------------------
-	void ISA_FC_Avionics(vector home, float bingoPounds)
+	void ISA_FC_Avionics(vector home, float bingoPounds, bool powered = true)
 	{
+		if (!powered)
+		{
+			m_bBattery = false;
+			m_bMain = false;
+			m_bHudPower = false;
+			m_bMfdPower = false;
+			m_bDedPower = false;
+			m_bRadarAlt = false;
+			m_iCmds = CMDS_OFF;
+			SetKeyboardAlignment(false);
+		}
 		m_Ded = new ISA_FC_Ded(this);
 		for (int i = 0; i < POINTS; i++)
 			m_aPoints.Insert(vector.Zero);
@@ -212,6 +225,23 @@ class ISA_FC_Avionics
 		m_aPrograms.Insert(new ISA_FC_Program(2, 5, 0, 0));
 		m_aPrograms.Insert(new ISA_FC_Program(0, 0, 2, 4));
 		m_aPrograms.Insert(new ISA_FC_Program(1, 1, 1, 1));
+	}
+
+	protected void SetKeyboardAlignment(bool ready)
+	{
+		if (ready)
+		{
+			m_iInsKnob = 3;
+			m_fAlign = ALIGN_BEST;
+		}
+		else
+		{
+			m_iInsKnob = 0;
+			m_fAlign = 0;
+		}
+		m_iInsStatus = Status(m_fAlign);
+		m_bNav = ready;
+		m_bAttitude = ready;
 	}
 
 	//! The inertial set: OFF, STOR HDG, NORM, NAV, CAL, INFLT ALIGN, ATT. It aligns standing still, quickly from a
@@ -368,7 +398,8 @@ class ISA_FC_Avionics
 					m_iIff = 2;
 			}
 		}
-		if (!m_F16 && switches && ISA_FC_F16Systems.Fits(plane))
+		bool keyboard = !plane.GetData().HasClickableCockpit();
+		if (!keyboard && !m_F16 && switches && ISA_FC_F16Systems.Fits(plane))
 			m_F16 = new ISA_FC_F16Systems();
 		if (m_F16 && switches)
 			m_F16.Before(plane, switches, dt);
@@ -377,6 +408,14 @@ class ISA_FC_Avionics
 		bool generating = !switches || state.m_fRpm > 0.55;
 		if (state.m_Twin)
 			generating = state.m_Twin.Generating();
+		if (keyboard)
+		{
+			if (state.m_bKeyboardPower)
+				main = ISA_VC_Power.MAIN;
+			else
+				main = ISA_VC_Power.OFF;
+			generating = state.m_bKeyboardPower;
+		}
 		ISA_VC_Power.Resolve(main, generating, m_bBattery, m_bMain);
 		m_bHudPower = m_bMain && Read(switches, "MMC", 1) > 0;
 		if (state.m_Twin && Read(switches, "FC_HUD_BRT", 10) == 0)
@@ -385,13 +424,19 @@ class ISA_FC_Avionics
 		m_iHmcs = Read(switches, "SYMBOLOGY", 3);
 		if (!m_bMain)
 			m_iHmcs = 0;
-		Ecm(switches, dt);
+		m_bEcmToggle = plane.GetData().m_bEcmToggle;
+		Ecm(switches, dt, keyboard);
 		m_bDedPower = m_bMain && Read(switches, "UFC", 1) > 0;
-		// the knob has no CAL (as engraved): OFF STOR HDG NORM NAV INFLT ALIGN ATT, read here as 0 1 2 3 5 6
-		int ins = Read(switches, "INS", 3);
-		if (ins >= 4)
-			ins++;
-		Align(state, ins, dt);
+		if (keyboard)
+			SetKeyboardAlignment(m_bMain);
+		else
+		{
+			// The knob skips CAL: OFF STOR HDG NORM NAV INFLT ALIGN ATT map to 0 1 2 3 5 6.
+			int ins = switches.State("INS", 3);
+			if (ins >= 4)
+				ins++;
+			Align(state, ins, dt);
+		}
 
 		m_iScales = Read(switches, "VV_VAH", 2);
 		m_iFpm = Read(switches, "ATT_FPM", 2);
@@ -416,7 +461,6 @@ class ISA_FC_Avionics
 		// what flaps, brakes and stores the flight controls are set for
 		inputs.m_bCat3 = Read(switches, "STORES_CFG", 1) == 0;
 
-		// with the EPU running the essential buses keep their power
 		if (m_F16 && switches)
 			m_F16.After(this, plane, switches);
 
@@ -424,7 +468,17 @@ class ISA_FC_Avionics
 		Cautions(plane, switches, dt);
 		if (weapons)
 			Weapons(plane, switches, weapons, rf);
-		Countermeasures(plane, switches, dt);
+		if (keyboard && !m_bMain)
+		{
+			m_Running = null;
+			m_bAutoConsent = false;
+			m_bDispenseReady = false;
+			m_iCmds = CMDS_OFF;
+		}
+		else
+		{
+			Countermeasures(plane, switches, dt);
+		}
 
 		if (m_bHackRunning)
 			m_fHack += dt;
@@ -918,14 +972,42 @@ class ISA_FC_Avionics
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Ecm(ISA_FC_Switches switches, float dt)
+	void ToggleEcm(ISA_FC_Switches switches = null, bool independentPower = false)
 	{
-		if (m_bMain)
-			m_fEcmWarm += dt;
-		else
-			m_fEcmWarm = 0;
+		// ECM alone never grants or cancels CMDS consent.
+		m_bEcmConsent = !m_bEcmConsent && m_bMain && Read(switches, "RF", 2) == 2;
+		Ecm(switches, 0, independentPower);
+	}
+
+	string EcmStatus()
+	{
+		if (!m_bEcmConsent) return "STBY";
+		if (!m_bEcmEnable) return "WARM";
+		if (m_iEcm != 0) return "TX";
+		return "ARM";
+	}
+
+	protected bool Tracked(ISA_FC_Switches switches)
+	{
+		if (m_bMain && Read(switches, "RWR", 1) > 0)
+		{
+			foreach (ISA_FC_Threat threat : ISA_FC_Threats.s_aThreats)
+				if (threat.m_iLevel != ISA_FC_Threat.SEARCH) return true;
+		}
+		return false;
+	}
+
+	protected void Ecm(ISA_FC_Switches switches, float dt, bool independentPower)
+	{
+		// The RWR can drive ECM without a CMDS loadout.
+		if (m_bEcmToggle || independentPower)
+			m_bThreatened = Tracked(switches);
 		if (!m_bMain || Read(switches, "RF", 2) != 2)
 			m_bEcmConsent = false;
+		if (!m_bMain || (independentPower && !m_bEcmConsent))
+			m_fEcmWarm = 0;
+		else
+			m_fEcmWarm += dt;
 		m_bEcmEnable = m_bEcmConsent && m_fEcmWarm >= ECM_WARM;
 		int xmit = Read(switches, "XMIT", 1) + 1;
 		m_iEcm = 0;
@@ -940,7 +1022,7 @@ class ISA_FC_Avionics
 			return;
 		if (m_bMain && Read(switches, "RF", 2) == 2)
 			m_bEcmConsent = true;
-		if (m_iCmds == CMDS_AUTO)
+		if (m_F16 && m_iCmds == CMDS_AUTO)
 			m_bAutoConsent = true;
 		if (m_iCmds == CMDS_SEMI && m_bDispenseReady)
 		{
@@ -970,10 +1052,11 @@ class ISA_FC_Avionics
 		Run(m_aPrograms[Math.ClampInt(m_iProgram - 1, 0, 3)]);
 	}
 
-	protected void Run(ISA_FC_Program program)
+	protected void Run(ISA_FC_Program program, bool automatic = false)
 	{
 		if (m_Running)
 			return;
+		m_bAutomaticSalvo = automatic;
 		m_Running = program;
 		m_iChaffSalvo = program.m_iChaffSalvos;
 		m_iFlareSalvo = program.m_iFlareSalvos;
@@ -991,12 +1074,28 @@ class ISA_FC_Avionics
 		return due;
 	}
 
+	protected bool ReadCmds(ISA_FC_Switches switches)
+	{
+		int mode = Read(switches, "MODE", CMDS_MAN);
+		// Selecting AUTO grants consent. CMS right inhibits it until reselected or explicitly restored.
+		if (m_iCmds != mode || !m_F16)
+			m_bAutoConsent = m_F16 && mode == CMDS_AUTO;
+		m_iCmds = mode;
+		int fallback = 1;
+		if (mode == CMDS_AUTO) fallback = 0;
+		m_iProgram = Read(switches, "PRGM", fallback);
+		m_bShowChaff = Read(switches, "CH", fallback) > 0;
+		m_bShowFlare = Read(switches, "FL", fallback) > 0;
+		bool enabled = m_F16 && mode == CMDS_AUTO && m_bAutoConsent && m_bMain && Read(switches, "RWR", 0) > 0
+			&& m_iProgram >= 1 && m_iProgram <= m_aPrograms.Count() && (m_bShowChaff || m_bShowFlare);
+		if (m_bAutomaticSalvo && (!enabled || m_Running != m_aPrograms[m_iProgram - 1]))
+			m_Running = null;
+		return enabled;
+	}
+
 	protected void Countermeasures(ISA_FC_AircraftComponent plane, ISA_FC_Switches switches, float dt)
 	{
-		m_iCmds = Read(switches, "MODE", CMDS_MAN);
-		m_iProgram = Read(switches, "PRGM", 1);
-		m_bShowChaff = Read(switches, "CH", 1) > 0;
-		m_bShowFlare = Read(switches, "FL", 1) > 0;
+		bool automatic = ReadCmds(switches);
 		ISA_FC_Loadout loadout = plane.GetLoadout();
 		if (!loadout)
 			return;
@@ -1016,24 +1115,14 @@ class ISA_FC_Avionics
 		}
 
 		// with the receiver's help the set asks, or in automatic does it by itself
-		bool threatened = false;
-		if (m_bMain && Read(switches, "RWR", 1) > 0)
-		{
-			foreach (ISA_FC_Threat threat : ISA_FC_Threats.s_aThreats)
-			{
-				if (threat.m_iLevel != ISA_FC_Threat.SEARCH)
-					threatened = true;
-			}
-		}
+		bool threatened = Tracked(switches);
 		bool chaffLow = loadout.m_iChaff <= m_iBingoChaff;
 		if (threatened && !m_bThreatened && (m_iCmds == CMDS_SEMI || m_iCmds == CMDS_AUTO))
 			m_bSays = true;
 		m_bThreatened = threatened;
 		m_bDispenseReady = threatened && m_iCmds == CMDS_SEMI && !chaffLow;
-		if (m_iCmds != CMDS_AUTO)
-			m_bAutoConsent = false;
-		if (threatened && m_iCmds == CMDS_AUTO && m_bAutoConsent && !chaffLow)
-			Run(m_aPrograms[0]);
+		if (automatic && threatened && ((m_bShowChaff && !chaffLow) || (!m_bShowChaff && loadout.m_iFlares > m_iBingoFlare)))
+			Run(m_aPrograms[m_iProgram - 1], true);
 
 		if (!m_Running)
 			return;
