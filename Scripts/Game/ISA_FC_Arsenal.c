@@ -253,6 +253,8 @@ class ISA_FC_StationData
 	string m_sAllowed;
 	[Attribute("0 1.2 0", desc: "Where a weapon leaves from, from the origin of the entity [m]")]
 	vector m_vPosition;
+	[Attribute("-1", desc: "Moving part the station is on, by its place in the list of parts: what hangs there moves with it, as on a folding wing. -1: the airframe itself", category: "Mount")]
+	int m_iPart;
 	[Attribute(desc: "Launcher rail drawn at the station's point while an air to air missile is on it. Empty: none, or the station has its own", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Mount")]
 	ResourceName m_sRail;
 	[Attribute("0 0 0", desc: "Where an air to air missile touches its rail, from the station's point [m]", category: "Mount")]
@@ -269,8 +271,6 @@ class ISA_FC_StationData
 	float m_fPylonContact;
 	[Attribute("0", desc: "How far the station leans outboard about the fore and aft line: its stores hang square to the skin there [deg]", category: "Mount")]
 	float m_fCant;
-	[Attribute("-1", desc: "Moving part the station is on, by its place in the list of parts: what hangs there moves with it, as on a folding wing. -1: the airframe itself", category: "Mount")]
-	int m_iPart;
 
 	//! The station's own frame: x right, y up, z forward, turned outboard by its cant
 	void Frame(out vector mat[4])
