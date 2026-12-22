@@ -50,13 +50,14 @@ class ISA_FC_TwinSystems
 	//! which breaks a start off or shuts the engines down
 	void Detent(ISA_FC_State state, float throttle)
 	{
-		if (!m_bIdle)
+		// a running engine has its lever at IDLE however it was started
+		bool running = m_Left.m_eEngine == ISA_FC_EEngineState.RUNNING || m_Right.m_eEngine == ISA_FC_EEngineState.RUNNING;
+		if (!m_bIdle && !running)
 		{
 			m_bIdle = true;
 			Combine(state);
 			return;
 		}
-		bool running = m_Left.m_eEngine == ISA_FC_EEngineState.RUNNING || m_Right.m_eEngine == ISA_FC_EEngineState.RUNNING;
 		if (running && throttle >= 0.05)
 			return;
 		m_bIdle = false;
@@ -158,6 +159,7 @@ class ISA_FC_TwinSystems
 			SetRun(state, m_Left, FEED_L, false);
 			SetRun(state, m_Right, FEED_R, false);
 			m_bAutopilot = false;
+			m_bIdle = false;
 		}
 		Combine(state);
 	}
@@ -168,6 +170,7 @@ class ISA_FC_TwinSystems
 			ISA_FC_Engine.StartAtIdle(m_Left, m_fIdleRpm);
 		if ((m_iOff & FEED_R) == 0)
 			ISA_FC_Engine.StartAtIdle(m_Right, m_fIdleRpm);
+		m_bIdle = state.m_bDetent;
 		Combine(state);
 	}
 
