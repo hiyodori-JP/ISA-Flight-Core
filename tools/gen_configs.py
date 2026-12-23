@@ -27,7 +27,7 @@ TEST_JET = {
     "Mass": {},
     "Aero": {},
     "Engine": {},
-    "Control": {},
+    "Control": {"m_vApOverrideThreshold": (0.25, 0.25, 0.5), "m_fApOverrideHold": 1, "m_fApOverrideGrace": 0.5},
     "Gear": {},
     "Structure": {},
     "Placeholder": {},
@@ -685,6 +685,8 @@ def config(spec, base):
     out = ["ISA_FC_AircraftData {", ' m_sName "%s"' % spec["name"]]
     if spec.get("ecm_toggle"):
         out.append(" m_bEcmToggle 1")
+    if "helmet_sight" in spec:
+        out.append(" m_bHelmetSight " + num(spec["helmet_sight"]))
     if spec.get("presentation"):
         out.append(' m_sPresentationId "%s"' % spec["presentation"])
     n = [base]

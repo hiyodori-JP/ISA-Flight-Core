@@ -18,6 +18,8 @@ class ISA_FC_ObserverPanel
 		ISA_FC_CockpitData layout = plane.GetData().m_Cockpit;
 		m_bClickable = layout.m_bClickable;
 		ISA_FC_CockpitData panel = new ISA_FC_CockpitData();
+		panel.m_bClickable = layout.m_bClickable;
+		panel.m_fPanelLampLevel = layout.m_fPanelLampLevel;
 		panel.m_aSwitches = layout.m_aObserverSwitches;
 		panel.m_vPanelLight = layout.m_vObserverPanelLight;
 		panel.m_sToggle = layout.m_sToggle;
@@ -40,7 +42,7 @@ class ISA_FC_ObserverPanel
 
 	protected bool Available()
 	{
-		return m_bInside && !ISA_FC_SeatInput.MenuBlocks() && m_Plane.RearView(SCR_PlayerController.GetLocalControlledEntity());
+		return m_bInside && !ISA_FC_InputGuard.IsBlocked() && m_Plane.RearView(SCR_PlayerController.GetLocalControlledEntity());
 	}
 
 	protected void Cursor()

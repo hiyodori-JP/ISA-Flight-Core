@@ -9,6 +9,7 @@ class ISA_FC_Switches
 	protected ref array<int> m_aStates;
 	protected ref ISA_FC_Lights m_SeatLights;
 	protected ref ISA_FC_CockpitData m_Data;
+	protected ref map<string, int> m_mSwitchIndices = new map<string, int>();
 	protected ref array<IEntity> m_aModels = {};    // by switch, null for a button
 	protected WorkspaceWidget m_Workspace;
 	protected Widget m_wCanvas;
@@ -44,8 +45,17 @@ class ISA_FC_Switches
 		if (!m_aStates)
 			m_aStates = plane.SwitchStates();
 		m_Data = data;
+		for (int index = 0; index < data.m_aSwitches.Count(); index++)
+		{
+			string id = data.m_aSwitches[index].m_sId;
+			if (!m_mSwitchIndices.Contains(id))
+				m_mSwitchIndices.Insert(id, index);
+		}
 		m_iLeftLever = Find("FC_LIMIT_L");
 		m_iRightLever = Find("FC_LIMIT_R");
+		// A model-less limit is a separate panel setting. The throttle grip still follows FC_THROTTLE.
+		if (m_iLeftLever >= 0 && data.m_aSwitches[m_iLeftLever].m_sModel.IsEmpty()) m_iLeftLever = -1;
+		if (m_iRightLever >= 0 && data.m_aSwitches[m_iRightLever].m_sModel.IsEmpty()) m_iRightLever = -1;
 		if (Find("FC_PANEL_BRT") >= 0) m_SeatLights = new ISA_FC_Lights();
 		m_Workspace = GetGame().GetWorkspace();
 		int flags = WidgetFlags.VISIBLE | WidgetFlags.IGNORE_CURSOR | WidgetFlags.NOFOCUS;
@@ -216,21 +226,17 @@ class ISA_FC_Switches
 	}
 
 	//! Where a switch is on the screen and how large [px]. False when behind the eye
-	protected bool OnScreen(ISA_FC_SwitchData data, out float x, out float y, out float size)
+	protected bool OnScreen(ISA_FC_SwitchData data, IEntity owner, BaseWorld world, vector cameraRight,
+		float centreX, float centreY, out float x, out float y, out float size)
 	{
 		// no radius: worked by keys only, not with the pointer (the throttle's cutoff stop)
 		if (data.m_bStaticOnly || data.m_fRadius <= 0 || !Placed(data))
 			return false;
-		CameraBase camera = GetGame().GetCameraManager().CurrentCamera();
-		vector view[4];
-		camera.GetWorldTransform(view);
-		IEntity owner = m_Plane.GetOwner();
-		BaseWorld world = owner.GetWorld();
 		if (!m_bFromEye)
 		{
 			vector at = owner.CoordToParent(Where(data));
 			vector seen = m_Workspace.ProjWorldToScreenNative(at, world);
-			vector edge = m_Workspace.ProjWorldToScreenNative(at + view[0] * data.m_fRadius, world);
+			vector edge = m_Workspace.ProjWorldToScreenNative(at + cameraRight * data.m_fRadius, world);
 			x = seen[0];
 			y = seen[1];
 			size = Math.Max(LEAST, Math.Sqrt((edge[0] - x) * (edge[0] - x) + (edge[1] - y) * (edge[1] - y)));
@@ -240,18 +246,15 @@ class ISA_FC_Switches
 		float depth = vector.Dot(way, m_vAhead);
 		if (depth < 0.05)
 			return false;
-		x = m_Workspace.GetWidth() * 0.5 + m_fFocal * vector.Dot(way, m_vRight) / depth;
-		y = m_Workspace.GetHeight() * 0.5 - m_fFocal * vector.Dot(way, m_vUp) / depth;
+		x = centreX + m_fFocal * vector.Dot(way, m_vRight) / depth;
+		y = centreY - m_fFocal * vector.Dot(way, m_vUp) / depth;
 		size = Math.Max(LEAST, m_fFocal * data.m_fRadius / depth);
 		return true;
 	}
 
 	//! How wide the view is, asked of the game with points so far off that a camera a few metres behind does not matter
-	protected void Focal(CameraBase camera)
+	protected void Focal(BaseWorld world, vector view[4])
 	{
-		vector view[4];
-		camera.GetWorldTransform(view);
-		BaseWorld world = m_Plane.GetOwner().GetWorld();
 		vector middle = m_Workspace.ProjWorldToScreenNative(view[3] + view[2] * 10000, world);
 		vector aside = m_Workspace.ProjWorldToScreenNative(view[3] + (view[2] + view[0] * 0.1) * 10000, world);
 		m_fFocal = Math.Sqrt((aside[0] - middle[0]) * (aside[0] - middle[0]) + (aside[1] - middle[1]) * (aside[1] - middle[1])) * 10;
@@ -261,12 +264,19 @@ class ISA_FC_Switches
 	//! \return the switch nearest the pointer [px] among those it is on, -1 none
 	int Pick(CameraBase camera, float x, float y)
 	{
-		Focal(camera);
+		IEntity owner = m_Plane.GetOwner();
+		BaseWorld world = owner.GetWorld();
+		vector view[4];
+		camera.GetWorldTransform(view);
+		if (m_bFromEye)
+			Focal(world, view);
+		float centreX = m_Workspace.GetWidth() * 0.5;
+		float centreY = m_Workspace.GetHeight() * 0.5;
 		m_aProjected.Resize(m_Data.m_aSwitches.Count());
 		for (int i = 0; i < m_aProjected.Count(); i++)
 		{
 			float sx, sy, size;
-			if (OnScreen(m_Data.m_aSwitches[i], sx, sy, size))
+			if (OnScreen(m_Data.m_aSwitches[i], owner, world, view[0], centreX, centreY, sx, sy, size))
 				m_aProjected[i] = Vector(sx, sy, size);
 			else
 				m_aProjected[i] = vector.Zero;
@@ -280,25 +290,6 @@ class ISA_FC_Switches
 		m_fPickX = x;
 		m_fPickY = y;
 		return ISA_VC_Input.Pick(m_aProjected, x, y);
-	}
-
-	//! For the log: the switch whose middle is nearest the point, and how far off [px]
-	string Nearest(float x, float y)
-	{
-		string found = "none";
-		float least = 100000;
-		for (int i = 0; i < m_Data.m_aSwitches.Count(); i++)
-		{
-			float sx, sy, size;
-			if (!OnScreen(m_Data.m_aSwitches[i], sx, sy, size))
-				continue;
-			float apart = Math.Sqrt((sx - x) * (sx - x) + (sy - y) * (sy - y));
-			if (apart >= least)
-				continue;
-			least = apart;
-			found = m_Data.m_aSwitches[i].m_sId;
-		}
-		return found + " " + Math.Round(least).ToString();
 	}
 
 	// The limit dial keeps its detent while the grip follows the effective throttle.
@@ -473,11 +464,9 @@ class ISA_FC_Switches
 
 	int Find(string id)
 	{
-		for (int i = 0; i < m_Data.m_aSwitches.Count(); i++)
-		{
-			if (m_Data.m_aSwitches[i].m_sId == id)
-				return i;
-		}
+		int index;
+		if (m_mSwitchIndices.Find(id, index))
+			return index;
 		return -1;
 	}
 
@@ -566,7 +555,15 @@ class ISA_FC_Switches
 	int KeyboardPanel(InputManager input)
 	{
 		input.ActivateContext("ISA_FC_KeyboardPanelContext");
-		if (input.GetActionTriggered("ISA_FC_KeyboardPanel"))
+		bool close = m_iKeyboardControl >= 0 && input.GetActionTriggered("ISA_FC_WheelMenuClose");
+		if (close || input.GetActionTriggered("ISA_FC_CockpitPanelHide"))
+			m_iKeyboardControl = -1;
+		else if (input.GetActionTriggered("ISA_FC_CockpitPanelShow"))
+		{
+			if (m_iKeyboardControl < 0)
+				m_iKeyboardControl = NextKeyboardControl(-1, 1);
+		}
+		else if (input.GetActionTriggered("ISA_FC_KeyboardPanel"))
 		{
 			if (m_iKeyboardControl >= 0)
 				m_iKeyboardControl = -1;
@@ -578,6 +575,7 @@ class ISA_FC_Switches
 		m_bKeyboardIncrease = increase;
 		if (m_iKeyboardControl < 0)
 			return 0;
+		input.ActivateContext("ISA_FC_PanelCloseContext");
 		if (input.GetActionTriggered("ISA_FC_PanelPrevious"))
 			m_iKeyboardControl = NextKeyboardControl(m_iKeyboardControl, -1);
 		else if (input.GetActionTriggered("ISA_FC_PanelNext"))

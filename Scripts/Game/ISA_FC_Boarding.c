@@ -28,29 +28,12 @@ class ISA_FC_SeatInput
 
 	static bool InMotion(ISA_FC_State state)
 	{
-		return state && !state.m_bCrashed && (!state.m_bOnGround || state.m_vVelocity.LengthSq() > 0.09);
-	}
-
-	static bool MenuBlocks()
-	{
-		MenuManager menus = GetGame().GetMenuManager();
-		if (menus && (menus.IsAnyDialogOpen() || (menus.IsAnyMenuOpen() && !ISA_FC_CockpitMenu.CursorOut())))
-			return true;
-		if (SCR_EditorManagerEntity.IsOpenedInstance() || GetGame().GetInputManager().IsActionActive("ChatEscape"))
-			return true;
-		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
-		if (!controller)
-			return false;
-		SCR_VONController von = SCR_VONController.Cast(controller.FindComponent(SCR_VONController));
-		if (!von || !von.GetVONMenu())
-			return false;
-		SCR_RadialMenu radial = von.GetVONMenu().GetRadialMenu();
-		return radial && radial.IsOpened();
+		return state && !state.m_bCrashed && (!state.m_bOnGround || state.DeckRelativeVelocity().LengthSq() > 0.09);
 	}
 
 	void Update(IEntity owner, IEntity user, ISA_FC_State state)
 	{
-		if (m_User != user || InMotion(state) || !state || state.m_bCrashed || MenuBlocks())
+		if (m_User != user || InMotion(state) || !state || state.m_bCrashed || ISA_FC_InputGuard.IsBlocked())
 		{
 			m_User = user;
 			m_bReady = false;
@@ -86,6 +69,18 @@ class ISA_FC_SeatInput
 
 modded class SCR_CharacterControllerComponent
 {
+	override void OnPrepareControls(IEntity owner, ActionManager am, float dt, bool player)
+	{
+		// Give the shared menu key to Flight Core while the local pilot can use it.
+		if (player && (am.IsContextActive("ISA_FC_FlightContext") || am.IsContextActive("ISA_FC_WheelMenuContext"))
+			&& ISA_FC_GamepadSeat.Seated())
+		{
+			am.SetActionValue("VehicleDoorToggle", 0);
+			am.SetActionValue("VehicleTurnOutToggle", 0);
+		}
+		super.OnPrepareControls(owner, am, dt, player);
+	}
+
 	override bool CanGetOutVehicleScript()
 	{
 		if (ISA_FC_Busy())
@@ -147,6 +142,13 @@ class ISA_FC_GamepadSeat
 
 modded class SCR_PlayerController
 {
+	override void ActionFocusToggleVehicle(float value = 0.0, EActionTrigger reason = 0)
+	{
+		// R3 is a modifier while using the Flight Core gamepad layout.
+		if (!ISA_FC_GamepadSeat.Flying())
+			super.ActionFocusToggleVehicle(value, reason);
+	}
+
 	override void ActionOpenInventory()
 	{
 		if (!ISA_FC_GamepadSeat.Flying())

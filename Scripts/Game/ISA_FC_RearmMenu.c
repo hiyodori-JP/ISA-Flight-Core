@@ -67,7 +67,7 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 		if (!plane)
 			return false;
 		ISA_FC_State state = plane.GetState();
-		return state.m_bOnGround && !state.m_bCrashed && state.m_vVelocity.LengthSq() < 1;
+		return state.m_bOnGround && !state.m_bCrashed && state.DeckRelativeVelocity().LengthSq() < 1;
 	}
 
 	static void Open(ISA_FC_AircraftComponent plane)
@@ -129,7 +129,8 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 
 	protected void OnBack()
 	{
-		Close();
+		if (IsFocused())
+			Close();
 	}
 
 	override void OnMenuUpdate(float tDelta)
@@ -141,10 +142,12 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 			Close();
 			return;
 		}
+		InputManager input = GetGame().GetInputManager();
+		if (IsFocused())
+			input.ActivateContext("ISA_FC_MenuBackContext");
 		if (!m_wCanvas)
 			return;
 
-		InputManager input = GetGame().GetInputManager();
 		input.ActivateContext("ISA_FC_RearmContext");
 		bool down = input.GetActionValue("ISA_FC_UiPick") > 0.5;
 		bool pressed = down && !m_bDown;

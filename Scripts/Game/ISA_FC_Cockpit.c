@@ -11,6 +11,7 @@ class ISA_FC_Cockpit
 	protected RTTextureWidget m_wTarget;
 	protected ref ISA_FC_Mfd m_Mfd;
 	protected ref ISA_FC_Gauges m_Gauges;
+	protected ISA_FC_Avionics m_Avionics;
 	protected bool m_bShown = true;
 
 	//------------------------------------------------------------------------------------------------
@@ -66,6 +67,8 @@ class ISA_FC_Cockpit
 	//! Hidden, the still pictures of the cockpit show
 	void Show(bool shown)
 	{
+		if (m_Gauges && m_Avionics)
+			m_Gauges.ShowEngineReadouts(m_Avionics.m_bBattery);
 		if (!m_Screens || shown == m_bShown)
 			return;
 		m_bShown = shown;
@@ -101,6 +104,7 @@ class ISA_FC_Cockpit
 
 	void SetAvionics(ISA_FC_Avionics avionics)
 	{
+		m_Avionics = avionics;
 		if (m_Mfd)
 			m_Mfd.SetAvionics(avionics);
 	}

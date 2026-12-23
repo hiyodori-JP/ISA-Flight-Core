@@ -186,3 +186,50 @@ class ISA_FC_DisplayText
 		return true;
 	}
 }
+
+//! Each canvas keeps its drawing commands and vertex arrays across frames.
+class ISA_FC_CanvasPool
+{
+	protected ref array<ref LineDrawCommand> m_aLines = {};
+	protected ref array<ref PolygonDrawCommand> m_aPolygons = {};
+	protected int m_iLines;
+	protected int m_iPolygons;
+
+	void Begin()
+	{
+		m_iLines = 0;
+		m_iPolygons = 0;
+	}
+
+	LineDrawCommand Line(int colour, float width, bool closed = false)
+	{
+		if (m_iLines == m_aLines.Count())
+		{
+			LineDrawCommand made = new LineDrawCommand();
+			made.m_Vertices = {};
+			m_aLines.Insert(made);
+		}
+		LineDrawCommand line = m_aLines[m_iLines];
+		m_iLines++;
+		line.m_iColor = colour;
+		line.m_fWidth = width;
+		line.m_bShouldEnclose = closed;
+		line.m_Vertices.Clear();
+		return line;
+	}
+
+	PolygonDrawCommand Polygon(int colour)
+	{
+		if (m_iPolygons == m_aPolygons.Count())
+		{
+			PolygonDrawCommand made = new PolygonDrawCommand();
+			made.m_Vertices = {};
+			m_aPolygons.Insert(made);
+		}
+		PolygonDrawCommand polygon = m_aPolygons[m_iPolygons];
+		m_iPolygons++;
+		polygon.m_iColor = colour;
+		polygon.m_Vertices.Clear();
+		return polygon;
+	}
+}

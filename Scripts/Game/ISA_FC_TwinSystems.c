@@ -14,7 +14,7 @@ class ISA_FC_TwinSystems
 	protected float m_fSplit; // left minus right, paired with the existing mean throttle
 
 	protected int m_iOff;
-	protected int m_iPower = 2;
+	protected int m_iPower;
 	protected int m_iLimitL = 10;
 	protected int m_iLimitR = 10;
 	protected static const int FEED_L = 1;
@@ -24,6 +24,11 @@ class ISA_FC_TwinSystems
 	protected static const int PUMP_L = 16;
 	protected static const int PUMP_R = 32;
 	protected static const int VENT = 64;
+
+	void ISA_FC_TwinSystems(int power = ISA_VC_Power.MAIN)
+	{
+		m_iPower = power;
+	}
 
 	// The APU, where the cockpit has its switch (FC_APU): the engine cranks turn only on its air. It comes up to
 	// speed on the battery and, as on the Hornet, switches itself off a minute after both engines run

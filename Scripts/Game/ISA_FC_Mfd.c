@@ -96,6 +96,10 @@ class ISA_FC_Mfd
 	protected bool m_bShowInset;
 	protected ref ISA_VC_Labels m_Labels = new ISA_VC_Labels();
 	protected ref array<ref CanvasWidgetCommand> m_aCommands = {};
+	protected ref ISA_FC_CanvasPool m_CanvasPool = new ISA_FC_CanvasPool();
+	protected ref array<float> m_aArc = {};
+	protected ref array<float> m_aStrokeOuter = {};
+	protected ref array<float> m_aStrokeInner = {};
 	protected vector m_vHome;      // where the pilot got in: the one point of navigation so far
 	protected ISA_FC_CombatData m_Combat;
 	protected float m_fOriginX;    // where what is drawn begins, and how large it is
@@ -294,6 +298,7 @@ class ISA_FC_Mfd
 			return;
 		m_bOutside = true;
 		m_aCommands.Clear();
+		m_CanvasPool.Begin();
 		m_Labels.Begin();
 		m_Combat = data.m_Combat;
 
@@ -308,21 +313,15 @@ class ISA_FC_Mfd
 		m_bGunShown = weapons && weapons.Gun() && weapons.Master() != ISA_FC_EMaster.AG;
 		m_Fc = weapons;
 		BeginDisplays(data, true);
-		bool statusCells = m_bPainted;
-		float viewScale = 1;
-		float side = Math.Min(high * 0.42, 460);
-		if (statusCells)
-		{
-			if (high <= 0 || wide <= 0)
-				return;
-			viewScale = high / 1080.0;
-			wide /= viewScale;
-			high = 1080;
-			side = Math.Min(high * 0.36, Math.Max(1, (wide - 2 * MARGIN - GAP) * 0.5));
-		}
+		bool showPages = !m_Avionics || m_Avionics.m_bMfdPower;
+		if (high <= 0 || wide <= 0)
+			return;
+		float viewScale = high / 1080.0;
+		wide /= viewScale;
+		high = 1080;
+		float side = Math.Min(high * 0.36, Math.Max(1, (wide - 2 * MARGIN - GAP) * 0.5));
 		float top = high - MARGIN - side;
 		m_bOutside = false;
-		bool showPages = !m_Avionics || m_Avionics.m_bMfdPower;
 		for (int i = 0; i < 2 && showPages; i++)
 		{
 			m_fBaseX = MARGIN;
@@ -348,26 +347,21 @@ class ISA_FC_Mfd
 		Cell(0, 0, 1);
 		m_bOutside = true;
 		m_bPainted = false;
-		if (statusCells)
+		// Status cells fit above the two displays even on narrow or portrait screens.
+		float available = Math.Min((wide * 0.5 - MARGIN - GAP) / (SIZE * 2 + GAP), (top - GAP - MARGIN) / SIZE);
+		float k = Math.Min(available, Math.Max(side / (SIZE * 2 + GAP), 0.90));
+		if (ISA_FC_Threats.s_bOn && k > 0)
+			Scope(state, MARGIN, MARGIN, SCOPE_SIZE);
+		if (k > 0)
 		{
-			// Status cells fit above the two displays even on narrow or portrait screens.
-			float available = Math.Min((wide * 0.5 - MARGIN - GAP) / (SIZE * 2 + GAP), (top - GAP - MARGIN) / SIZE);
-			float k = Math.Min(available, Math.Max(side / (SIZE * 2 + GAP), 0.90));
-			if (ISA_FC_Threats.s_bOn && k > 0)
-				Scope(state, MARGIN, MARGIN, SCOPE_SIZE);
-			if (k > 0)
-			{
-				float statusX = wide - MARGIN - (SIZE * 2 + GAP) * k;
-				float statusY = top - GAP - SIZE * k;
-				Cell(statusX, statusY, k);
-				Engine(0, 0, state, inputs, data);
-				Cell(statusX + (SIZE + GAP) * k, statusY, k);
-				Systems(0, 0, state, inputs);
-				Cell(0, 0, 1);
-			}
+			float statusX = wide - MARGIN - (SIZE * 2 + GAP) * k;
+			float statusY = top - GAP - SIZE * k;
+			Cell(statusX, statusY, k);
+			Engine(0, 0, state, inputs, data);
+			Cell(statusX + (SIZE + GAP) * k, statusY, k);
+			Systems(0, 0, state, inputs);
+			Cell(0, 0, 1);
 		}
-		else if (ISA_FC_Threats.s_bOn)
-			Scope(state, MARGIN, MARGIN, SIZE);
 		m_bOverlay = false;
 		FinishCockpit();
 	}
@@ -386,6 +380,7 @@ class ISA_FC_Mfd
 		m_fBaseY = 0;
 		m_fBaseK = SHARP;
 		m_aCommands.Clear();
+		m_CanvasPool.Begin();
 		m_Labels.Begin();
 		m_Combat = data.m_Combat;
 		m_bShowVideo = false;
@@ -598,12 +593,14 @@ class ISA_FC_Mfd
 				case "VSI": InstrumentClimb(state.m_vVelocity[1] * FEET * 60, face.m_fHigh); break;
 				case "RPM": InstrumentDial(face, state.m_fRpm * 100, "RPM %"); break;
 				case "FUEL":
-					InstrumentDial(face, 100 * state.m_fFuel / Math.Max(1, data.m_Mass.m_fFuelCapacity), "FUEL %");
+				bool fuelPower = !m_Station || m_Station.m_bInstrumentPower;
+				InstrumentDial(face, 100 * state.m_fFuel / Math.Max(1, data.m_Mass.m_fFuelCapacity), "FUEL %", false, fuelPower);
+				if (!fuelPower) break;
 					if (m_Station)
 					{
-						Label(128, 81, m_Station.FuelReading(state), CYAN, 16);
-						if (m_Station.m_iFuelIndication >= 0)
-							Label(128, 101, m_Station.FuelSelector(), CYAN, 12);
+					Label(128, 81, m_Station.FuelReading(state), CYAN, 16);
+					if (m_Station.m_iFuelIndication >= 0)
+						Label(128, 101, m_Station.FuelSelector(), CYAN, 12);
 					}
 					else
 						Label(128, 81, string.Format("%1 KG", Math.Round(state.m_fFuel)), CYAN, 16);
@@ -1391,7 +1388,7 @@ class ISA_FC_Mfd
 		Rect(125, 125, 6, 6, FRAME);
 	}
 
-	protected void InstrumentDial(ISA_FC_InstrumentData face, float value, string units, bool tenths = false)
+	protected void InstrumentDial(ISA_FC_InstrumentData face, float value, string units, bool tenths = false, bool powered = true)
 	{
 		Rect(0, 0, 256, 256, 0xFF080D10);
 		float low = face.m_fLow;
@@ -1419,11 +1416,14 @@ class ISA_FC_Mfd
 					128 + Math.Sin(angle) * 109, 128 - Math.Cos(angle) * 109, AMBER, 4);
 			}
 		}
-		InstrumentPointer(-135 + 270 * Math.Clamp((value - low) / (high - low), 0, 1));
-		float reading = Math.Round(value);
-		if (tenths)
-			reading = Math.Round(value * 10) * 0.1;
-		Label(128, 174, string.Format("%1", reading), GREEN, 29);
+		if (powered)
+		{
+			InstrumentPointer(-135 + 270 * Math.Clamp((value - low) / (high - low), 0, 1));
+			float reading = Math.Round(value);
+			if (tenths)
+				reading = Math.Round(value * 10) * 0.1;
+			Label(128, 174, string.Format("%1", reading), GREEN, 29);
+		}
 		if (!face.m_sCaption.IsEmpty())
 			units = WidgetManager.Translate(face.m_sCaption);
 		Label(128, 218, units, WHITE, 18);
@@ -1445,8 +1445,11 @@ class ISA_FC_Mfd
 			Line(156, y, 167, y, WHITE, 2);
 			Label(128, y, (20 * i).ToString(), WHITE, 15);
 		}
-		RpmColumn(68, "L", state.m_Twin.m_Left.m_fRpm);
-		RpmColumn(188, "R", state.m_Twin.m_Right.m_fRpm);
+		if (!m_Station || m_Station.m_bInstrumentPower)
+		{
+			RpmColumn(68, "L", state.m_Twin.m_Left.m_fRpm);
+			RpmColumn(188, "R", state.m_Twin.m_Right.m_fRpm);
+		}
 	}
 
 	protected void RpmColumn(float x, string side, float rpm)
@@ -3337,7 +3340,8 @@ class ISA_FC_Mfd
 	{
 		float cornersX[4] = {left, left + side, left + side, left};
 		float cornersY[4] = {top, top, top + side, top + side};
-		array<float> shape = {};
+		PolygonDrawCommand polygon = m_CanvasPool.Polygon(Paint(skyColour));
+		array<float> shape = polygon.m_Vertices;
 		for (int i = 0; i < 4; i++)
 		{
 			int next = (i + 1) % 4;
@@ -3355,12 +3359,8 @@ class ISA_FC_Mfd
 				shape.Insert(PY(cornersY[i] + (cornersY[next] - cornersY[i]) * t));
 			}
 		}
-		if (shape.Count() < 6)
-			return;
-		PolygonDrawCommand polygon = new PolygonDrawCommand();
-		polygon.m_iColor = Paint(skyColour);
-		polygon.m_Vertices = shape;
-		m_aCommands.Insert(polygon);
+		if (shape.Count() >= 6)
+			m_aCommands.Insert(polygon);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -3515,11 +3515,7 @@ class ISA_FC_Mfd
 
 	protected void NavPointSymbol(float x, float y, float radius, float width)
 	{
-		LineDrawCommand dot = new LineDrawCommand();
-		dot.m_iColor = Paint(WHITE);
-		dot.m_fWidth = Math.Max(0.8, S(width * m_fZoom));
-		dot.m_bShouldEnclose = true;
-		dot.m_Vertices = {};
+		LineDrawCommand dot = m_CanvasPool.Line(Paint(WHITE), Math.Max(0.8, S(width * m_fZoom)), true);
 		for (int i = 0; i < 16; i++)
 		{
 			float a = i * 22.5 * Math.DEG2RAD;
@@ -3894,16 +3890,13 @@ class ISA_FC_Mfd
 					continue;
 				float near = ring * step;
 				float far = near + step;
-				PolygonDrawCommand cell = new PolygonDrawCommand();
-				cell.m_iColor = Phosphor(level);
 				float half = side * 0.5;
 				if (sa * near > half && sb * near > half || sa * near < -half && sb * near < -half)
 					continue;
-				cell.m_Vertices = {PX(cx + Math.Clamp(sa * near, -half, half)), PY(bottom - ca * near),
+				Quad(Phosphor(level), PX(cx + Math.Clamp(sa * near, -half, half)), PY(bottom - ca * near),
 					PX(cx + Math.Clamp(sa * far, -half, half)), PY(bottom - ca * far),
 					PX(cx + Math.Clamp(sb * far, -half, half)), PY(bottom - cb * far),
-					PX(cx + Math.Clamp(sb * near, -half, half)), PY(bottom - cb * near)};
-				m_aCommands.Insert(cell);
+					PX(cx + Math.Clamp(sb * near, -half, half)), PY(bottom - cb * near));
 			}
 		}
 	}
@@ -5131,7 +5124,25 @@ class ISA_FC_Mfd
 		}
 		else if (m_bOutside && colour == BACK)
 			colour = SEE_THROUGH;
-		m_aCommands.Insert(ISA_VC_Canvas.Rect(PX(x), PY(y), PX(x + w), PY(y + h), Paint(colour)));
+		float left = PX(x);
+		float top = PY(y);
+		float right = PX(x + w);
+		float bottom = PY(y + h);
+		Quad(Paint(colour), left, top, right, top, right, bottom, left, bottom);
+	}
+
+	protected void Quad(int colour, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
+	{
+		PolygonDrawCommand polygon = m_CanvasPool.Polygon(colour);
+		polygon.m_Vertices.Insert(x0);
+		polygon.m_Vertices.Insert(y0);
+		polygon.m_Vertices.Insert(x1);
+		polygon.m_Vertices.Insert(y1);
+		polygon.m_Vertices.Insert(x2);
+		polygon.m_Vertices.Insert(y2);
+		polygon.m_Vertices.Insert(x3);
+		polygon.m_Vertices.Insert(y3);
+		m_aCommands.Insert(polygon);
 	}
 
 	protected void Line(float x0, float y0, float x1, float y1, int colour, float width)
@@ -5139,7 +5150,12 @@ class ISA_FC_Mfd
 		float pixels = S(width * m_fZoom);
 		if (m_bPainted || m_bOverlay)
 			pixels = Math.Max(0.8, pixels);
-		m_aCommands.Insert(ISA_VC_Canvas.Line(PX(x0), PY(y0), PX(x1), PY(y1), Paint(colour), pixels));
+		LineDrawCommand line = m_CanvasPool.Line(Paint(colour), pixels);
+		line.m_Vertices.Insert(PX(x0));
+		line.m_Vertices.Insert(PY(y0));
+		line.m_Vertices.Insert(PX(x1));
+		line.m_Vertices.Insert(PY(y1));
+		m_aCommands.Insert(line);
 	}
 
 	protected void Frame(float x, float y, float w, float h, int colour)
@@ -5156,17 +5172,17 @@ class ISA_FC_Mfd
 		int pieces = Math.Ceil((to - from) / 6);
 		float step = (to - from) / pieces;
 		bool whole = to - from >= 360;
-		array<float> at = {};
+		m_aArc.Clear();
 		for (int i = 0; i <= pieces; i++)
 		{
 			// a whole circle ends where it began
 			if (whole && i == pieces)
 				break;
 			float a = (from + step * i) * Math.DEG2RAD;
-			at.Insert(x + Math.Cos(a) * radius);
-			at.Insert(y + Math.Sin(a) * radius);
+			m_aArc.Insert(x + Math.Cos(a) * radius);
+			m_aArc.Insert(y + Math.Sin(a) * radius);
 		}
-		Stroke(at, whole, colour, 2);
+		Stroke(m_aArc, whole, colour, 2);
 	}
 
 	//! A run of straight pieces drawn as one: at every bend the two meet along one edge, with no notch or step.
@@ -5180,8 +5196,10 @@ class ISA_FC_Mfd
 		if (m_bPainted || m_bOverlay)
 			width = Math.Max(width, 0.8 / S(m_fZoom));
 		float half = width * 0.5;
-		array<float> one = {};
-		array<float> other = {};
+		array<float> one = m_aStrokeOuter;
+		array<float> other = m_aStrokeInner;
+		one.Clear();
+		other.Clear();
 		for (int i = 0; i < count; i++)
 		{
 			int before = i - 1;
@@ -5225,11 +5243,8 @@ class ISA_FC_Mfd
 		{
 			int from = piece * 2;
 			int to = ((piece + 1) % count) * 2;
-			PolygonDrawCommand polygon = new PolygonDrawCommand();
-			polygon.m_iColor = colour;
-			polygon.m_Vertices = {other[from], other[from + 1], other[to], other[to + 1], one[to], one[to + 1],
-				one[from], one[from + 1]};
-			m_aCommands.Insert(polygon);
+			Quad(colour, other[from], other[from + 1], other[to], other[to + 1], one[to], one[to + 1],
+				one[from], one[from + 1]);
 		}
 	}
 

@@ -6,7 +6,6 @@ The input config and its resource metadata use the vanilla resource GUID.
 
 from dataclasses import dataclass
 from pathlib import Path
-import re
 
 
 OUTPUT = Path(__file__).resolve().parents[1] / "Configs/System/chimeraInputCommon.conf"
@@ -82,10 +81,10 @@ class Action:
 
 
 # Deck interfaces activate these contexts only while their controls are available.
+MENU_TOGGLE_ENTRY = ("LsoMenu", "530012", "click")
 DECK_KEYS = (
-    ("LsoMenu", 0x530000, "F6", 0x530012),
-    ("ToggleLsoDisplay", 0x530006, "F7", 0x530013),
-    ("CatapultLaunch", 0x53000C, "F8", 0x530014),
+    ("ToggleLsoDisplay", 0x530006, "HOME", 0x530013),
+    ("CatapultLaunch", 0x53000C, "RETURN", 0x530014),
 )
 LSO_KEYS = (
     ("LsoClear", 0x530020, "UP", 0x530038),
@@ -93,25 +92,72 @@ LSO_KEYS = (
     ("LsoCallBall", 0x53002C, "LEFT", 0x53003A),
     ("LsoWaveOff", 0x530032, "RIGHT", 0x53003B),
 )
-
-KEYBOARD_ENTRIES = (
-    ("KeyboardTrigger", "550040", "pressed"),
-    ("KeyboardPanel", "550041", "click"),
-    ("PanelPrevious", "550042", "click"),
-    ("PanelNext", "550043", "click"),
-    ("PanelDecrease", "550044", "click"),
-    ("PanelIncrease", "550045", "pressed"),
+WHEEL_MENU_ENTRIES = (
+    ("WheelMenuUp", "560020", "click"),
+    ("WheelMenuDown", "560021", "click"),
+    ("WheelMenuExecute", "560022", "click"),
+    ("WheelMenuClose", "560023", "click"),
+    ("WheelMenuScroll", "560024", "axis"),
 )
 
 
-def deck_action(name, first_id, button):
-    action, combo, modifier, modifier_filter, source, source_filter = (
-        f"{first_id + offset:06X}" for offset in range(6)
+
+def key_click(first_id, button, modifier="RCONTROL"):
+    combo, modifier_id, modifier_filter, source, source_filter = (
+        f"{first_id + offset:06X}" for offset in range(5)
     )
-    return Action(name, action, (Combo(combo, "click", (
-        Value(modifier, modifier_filter, key("LCONTROL"), "pressed"),
+    return Combo(combo, "click", (
+        Value(modifier_id, modifier_filter, key(modifier), "pressed"),
         Value(source, source_filter, key(button), "click"),
-    )),))
+    ))
+
+
+def pad_combo(first_id, modifier, button, preset="click", multiplier=None):
+    combo, mod, mod_filter, source, source_filter = (
+        f"{first_id + offset:06X}" for offset in range(5)
+    )
+    return Combo(combo, f"gamepad:{preset}", (
+        Value(mod, mod_filter, f"gamepad0:thumb_{modifier}", "gamepad:pressed"),
+        Value(source, source_filter, f"gamepad0:{button}", f"gamepad:{preset}", multiplier),
+    ))
+
+
+def deck_action(name, first_id, button):
+    return Action(name, f"{first_id:06X}", (key_click(first_id + 1, button),))
+
+
+# Each pair uses separate actions so repeated ON or OFF presses select the same state.
+# IDs in each row cover both actions, their sources, and their menu entries.
+STATE_KEY_PAIRS = (
+    ("FlightContext", "G", "GearDown", "GearUp", 0x590100),
+    ("FlightContext", "F", "FlapsExtend", "FlapsRetract", 0x590110),
+    ("FlightContext", "C", "CanopyOpen", "CanopyClose", 0x590120),
+    ("FlightContext", "H", "HookDown", "HookUp", 0x590130),
+    ("FlightContext", "T", "ProbeExtend", "ProbeRetract", 0x590140),
+    ("FlightContext", "L", "LandingLightsOn", "LandingLightsOff", 0x590150),
+    ("FlightContext", "N", "PositionLightsOn", "PositionLightsOff", 0x590160),
+    ("FlightContext", "B", "BeaconOn", "BeaconOff", 0x590170),
+    ("FlightContext", "I", "EngineIdle", "EngineStop", 0x590180),
+    ("TwinDisplayContext", "P", "DisplayPowerOn", "DisplayPowerOff", 0x590190),
+    ("TwinDisplayContext", "R", "AirScopeShow", "AirScopeHide", 0x5901A0),
+    ("FlightContext", "U", "OverlayShow", "OverlayHide", 0x5901B0),
+    ("ClickableCockpitContext", "K", "CockpitPanelShow", "CockpitPanelHide", 0x5901C0),
+    ("SoloViewContext", "O", "SoloRearView", "SoloFrontView", 0x5901D0),
+    ("FlightContext", "E", "MasterArmOn", "MasterArmOff", 0x5901E0),
+    ("FlightContext", "SEMICOLON", "LaserOn", "LaserOff", 0x5901F0),
+    ("FlightContext", "APOSTROPHE", "PodOperate", "PodHold", 0x590200),
+    ("FlightContext", "Y", "SnowplowOn", "SnowplowOff", 0x590210),
+)
+ENGINE_START_ENTRY = ("EngineStart", "590001", "click")
+
+
+def paired_action(name, first_id, button, modifier):
+    # The keyboard combo and menu entry use offsets 1..6. Keep a separate slot for stick bindings.
+    stick = first_id + 0x10000
+    return Action(name, f"{first_id:06X}", (
+        key_click(first_id + 1, button, modifier),
+        Value(f"{stick:06X}", f"{stick + 1:06X}", "joystick:placeholder", "joystick:click"),
+    ))
 
 
 # Stable IDs preserve input resource overrides. Give new sources unused IDs.
@@ -149,7 +195,7 @@ ACTIONS = (
         Value('4E000B', '4E000C', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('ThrottleUp', '4D801F', (
-        Value('4D8020', '4D8021', key('2'), 'pressed'),
+        Value('4D8020', '4D8021', key('LSHIFT'), 'pressed'),
         Combo('540007', 'gamepad:pressed', (
             Value('540008', '540009', 'gamepad0:thumb_left', 'gamepad:pressed'),
             Value('4D8022', '4D8023', 'gamepad0:right_trigger', 'gamepad:pressed'),
@@ -157,7 +203,7 @@ ACTIONS = (
         Value('4E000D', '4E000E', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('ThrottleDown', '4D8024', (
-        Value('4D8025', '4D8026', key('1'), 'pressed'),
+        Value('4D8025', '4D8026', key('LCONTROL'), 'pressed'),
         Combo('54000A', 'gamepad:pressed', (
             Value('54000B', '54000C', 'gamepad0:thumb_left', 'gamepad:pressed'),
             Value('4D8027', '4D8028', 'gamepad0:left_trigger', 'gamepad:pressed'),
@@ -181,7 +227,7 @@ ACTIONS = (
     Action('SweepMode', '520601', (
         Combo('520604', 'click', (
             Value('520605', '520606', key('RCONTROL'), 'pressed'),
-            Value('520607', '520608', key('BACK'), 'click'),
+            Value('520607', '520608', key('END'), 'click'),
         )),
         Value('520602', '520603', 'joystick:placeholder', 'joystick:click'),
     )),
@@ -202,7 +248,7 @@ ACTIONS = (
     Action('ApAttitude', '520047', (
         Combo('52004B', 'click', (
             Value('52004C', '52004D', key('RCONTROL'), 'pressed'),
-            Value('52004E', '52004F', key('A'), 'click'),
+            Value('52004E', '52004F', key('W'), 'click'),
         )),
         Value('520048', '520049', 'joystick:placeholder', 'joystick:click'),
     )),
@@ -230,7 +276,7 @@ ACTIONS = (
     Action('ApNavigation', '520070', (
         Combo('520074', 'click', (
             Value('520075', '520076', key('RCONTROL'), 'pressed'),
-            Value('520077', '520078', key('E'), 'click'),
+            Value('520077', '520078', key('V'), 'click'),
         )),
         Value('520071', '520072', 'joystick:placeholder', 'joystick:click'),
     )),
@@ -276,116 +322,58 @@ ACTIONS = (
         )),
         Value('5200CF', '5200D0', 'joystick:placeholder', 'joystick:pressed'),
     )),
-    Action('LandingLightDown', '5200D7', (
-        Combo('5200DB', 'pressed', (
-            Value('5200DC', '5200DD', key('RCONTROL'), 'pressed'),
-            Value('5200DE', '5200DF', key('1'), 'pressed'),
-        )),
-        Value('5200D8', '5200D9', 'joystick:placeholder', 'joystick:pressed'),
-    )),
-    Action('LandingLightUp', '5200E0', (
-        Combo('5200E4', 'pressed', (
-            Value('5200E5', '5200E6', key('RSHIFT'), 'pressed'),
-            Value('5200E7', '5200E8', key('1'), 'pressed'),
-        )),
-        Value('5200E1', '5200E2', 'joystick:placeholder', 'joystick:pressed'),
-    )),
-    Action('Beacon', '5200E9', (
-        Combo('5200ED', 'click', (
-            Value('5200EE', '5200EF', key('RSHIFT'), 'pressed'),
-            Value('5200F0', '5200F1', key('5'), 'click'),
-        )),
-        Value('5200EA', '5200EB', 'joystick:placeholder', 'joystick:click'),
-    )),
-    Action('PositionLightDown', '5200F2', (
-        Combo('5200F6', 'pressed', (
-            Value('5200F7', '5200F8', key('RCONTROL'), 'pressed'),
-            Value('5200F9', '5200FA', key('3'), 'pressed'),
-        )),
-        Value('5200F3', '5200F4', 'joystick:placeholder', 'joystick:pressed'),
-    )),
-    Action('PositionLightUp', '5200FB', (
-        Combo('5200FF', 'pressed', (
-            Value('520100', '520101', key('RSHIFT'), 'pressed'),
-            Value('520102', '520103', key('3'), 'pressed'),
-        )),
-        Value('5200FC', '5200FD', 'joystick:placeholder', 'joystick:pressed'),
-    )),
     Action('MainPowerOn', '510001', (
+        pad_combo(0x570000, 'right', 'right_trigger'),
         Combo('510002', 'click', (
             Value('520904', '520905', key('RSHIFT'), 'pressed'),
-            Value('520906', '520907', key('F2'), 'click'),
+            Value('520906', '520907', key('M'), 'click'),
         )),
         Value('510004', '510005', 'joystick:placeholder', 'joystick:click'),
     )),
-    Action('MainPowerBattery', '54041C', (
-        Combo('54041D', 'click', (
-            Value('54041E', '54041F', key('RCONTROL'), 'pressed'),
-            Value('540420', '540421', key('F6'), 'click'),
-        )),
-        Value('540422', '540423', 'joystick:placeholder', 'joystick:click'),
-    )),
     Action('MainPowerOff', '510007', (
+        pad_combo(0x570005, 'right', 'left_trigger'),
         Combo('510008', 'click', (
             Value('520909', '52090A', key('RCONTROL'), 'pressed'),
-            Value('52090B', '52090C', key('F2'), 'click'),
+            Value('52090B', '52090C', key('M'), 'click'),
         )),
         Value('51000A', '51000B', 'joystick:placeholder', 'joystick:click'),
-    )),
-    Action('DisplayPower', '51000D', (
-        Combo('51000E', 'click', (
-            Value('52090E', '52090F', key('RSHIFT'), 'pressed'),
-            Value('520910', '520911', key('F5'), 'click'),
-        )),
-        Value('510010', '510011', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('DisplayDim', '510013', (
         Combo('530201', 'click', (
             Value('530301', '530401', key('RCONTROL'), 'pressed'),
-            Value('510014', '510015', key('F4'), 'click'),
+            Value('510014', '510015', key('5'), 'click'),
         )),
         Value('510016', '510017', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('DisplayBright', '510019', (
         Combo('530202', 'click', (
             Value('530302', '530402', key('RSHIFT'), 'pressed'),
-            Value('51001A', '51001B', key('F4'), 'click'),
+            Value('51001A', '51001B', key('5'), 'click'),
         )),
         Value('51001C', '51001D', 'joystick:placeholder', 'joystick:click'),
     )),
-    Action('AirScope', '51001F', (
-        Combo('540501', 'click', (
-            Value('540502', '540503', key('LCONTROL'), 'pressed'),
-            Value('510020', '510021', key('R'), 'click'),
-        )),
-        Value('510022', '510023', 'joystick:placeholder', 'joystick:click'),
-    )),
     Action('ScopeDown', '510025', (
-        Value('510026', '510027', key('7'), 'click'),
+        Value('510026', '510027', key('MINUS'), 'click'),
         Value('510028', '510029', 'joystick:placeholder', 'joystick:click'),
-        Combo('540506', 'click', (
-            Value('540507', '540508', key('LCONTROL'), 'pressed'),
-            Value('540504', '540505', key('Q'), 'click'),
-        )),
     )),
     Action('ScopeUp', '51002B', (
-        Value('51002C', '51002D', key('8'), 'click'),
+        Value('51002C', '51002D', key('EQUALS'), 'click'),
         Value('51002E', '51002F', 'joystick:placeholder', 'joystick:click'),
-        Combo('54050B', 'click', (
-            Value('54050C', '54050D', key('LCONTROL'), 'pressed'),
-            Value('540509', '54050A', key('E'), 'click'),
-        )),
     )),
     Action('Engine', '4D8036', (
-        Value('520915', '520916', key('F4'), 'click'),
+        pad_combo(0x57000A, 'right', 'x'),
         Value('4E002D', '4E002E', 'joystick:placeholder', 'joystick:click'),
     )),
+    Action('EngineStart', '590000', (
+        Value('520915', '520916', key('F4'), 'click'),
+        Value('5A0000', '5A0001', 'joystick:placeholder', 'joystick:click'),
+    )),
     Action('Gear', '4D8039', (
-        Value('4D803A', '4D803B', key('3'), 'click'),
+        pad_combo(0x57000F, 'right', 'shoulder_right'),
         Value('4E002F', '4E0030', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('Flaps', '4D803C', (
-        Value('4D803D', '4D803E', key('4'), 'click'),
+        pad_combo(0x570014, 'right', 'y'),
         Value('4E0031', '4E0032', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('Leave', '4F0A10', (
@@ -399,36 +387,28 @@ ACTIONS = (
         )),
     )),
     Action('Airbrake', '4D803F', (
-        Value('4D8040', '4D8041', key('5'), 'click'),
+        Value('4D8E20', '4D8E21', 'gamepad0:y', 'gamepad:click'),
+        Value('4D8040', '4D8041', key('X'), 'click'),
         Value('4E0033', '4E0034', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('ParkingBrake', '4D8042', (
-        Combo('540010', 'click', (
-            Value('540011', '540012', key('LCONTROL'), 'pressed'),
-            Value('4D8043', '4D8044', key('B'), 'click'),
-        )),
+        pad_combo(0x570019, 'right', 'b'),
+        Value('4D8043', '4D8044', key('N'), 'click'),
         Value('4E0035', '4E0036', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('Hud', '4D8045', (
-        Combo('54050E', 'click', (
-            Value('54050F', '540510', key('LCONTROL'), 'pressed'),
-            Value('4D8046', '4D8047', key('TAB'), 'click'),
-        )),
+        pad_combo(0x57001E, 'right', 'view'),
         Value('4E0037', '4E0038', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('HudOpacity', '530206', (
         Combo('530306', 'click', (
             Value('530406', '530506', key('RSHIFT'), 'pressed'),
-            Value('530606', '530706', key('F6'), 'click'),
+            Value('530606', '530706', key('DELETE'), 'click'),
         )),
         Value('530806', '530906', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('Cursor', '4D8F01', (
         Value('4D8F02', '4D8F03', 'mouse:button2', 'click'),
-        Combo('4D8F04', 'click', (
-            Value('520931', '520932', key('RSHIFT'), 'pressed'),
-            Value('520933', '520934', key('K'), 'click'),
-        )),
         Value('4E0039', '4E003A', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('LookRight', '4DA100', (
@@ -455,10 +435,6 @@ ACTIONS = (
             Value('540401', '540402', key('RCONTROL'), 'pressed'),
             Value('4D8F0D', '4D8F0E', 'mouse:wheel', 'axis', 1),
         )),
-        Combo('540403', 'axis', (
-            Value('540404', '540405', key('L'), 'pressed'),
-            Value('540406', '540407', 'mouse:wheel', 'axis', 1),
-        )),
     ), analog=True),
     Action('Trigger', '4D8048', (
         Combo('540013', 'gamepad:pressed', (
@@ -474,37 +450,41 @@ ACTIONS = (
         )),
     )),
     Action('KeyboardPanel', '550003', (
-        Combo('550004', 'click', (
-            Value('550005', '550006', key('RSHIFT'), 'pressed'),
-            Value('550007', '550008', key('K'), 'click'),
-        )),
+        pad_combo(0x570028, 'right', 'a'),
     )),
     Action('PanelPrevious', '550009', (
+        pad_combo(0x57002D, 'right', 'pad_up'),
         Combo('550023', 'click', (
             Value('550024', '550025', key('RSHIFT'), 'pressed'),
             Value('55000A', '55000B', key('PRIOR'), 'click'),
         )),
     )),
     Action('PanelNext', '55000C', (
+        pad_combo(0x570032, 'right', 'pad_down'),
         Combo('550026', 'click', (
             Value('550027', '550028', key('RSHIFT'), 'pressed'),
             Value('55000D', '55000E', key('NEXT'), 'click'),
         )),
     )),
     Action('PanelDecrease', '55000F', (
+        pad_combo(0x570037, 'right', 'pad_left'),
         Combo('550029', 'click', (
             Value('55002A', '55002B', key('RCONTROL'), 'pressed'),
             Value('550010', '550011', key('NEXT'), 'click'),
         )),
     )),
     Action('PanelIncrease', '550012', (
+        pad_combo(0x57003C, 'right', 'pad_right', 'pressed'),
         Combo('55002C', 'pressed', (
             Value('55002D', '55002E', key('RCONTROL'), 'pressed'),
             Value('550013', '550014', key('PRIOR'), 'pressed'),
         )),
     )),
     Action('Release', '4D804B', (
-        Value('4D804C', '4D804D', key('F5'), 'pressed'),
+        Combo('580006', 'pressed', (
+            Value('580007', '580008', key('RSHIFT'), 'pressed'),
+            Value('4D804C', '4D804D', key('V'), 'pressed'),
+        )),
         Combo('540016', 'gamepad:pressed', (
             Value('540017', '540018', 'gamepad0:thumb_left', 'gamepad:pressed'),
             Value('4D8E06', '4D8E07', 'gamepad0:x', 'gamepad:pressed'),
@@ -512,45 +492,23 @@ ACTIONS = (
         Value('4E0015', '4E0016', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('MasterAA', '4D804E', (
-        Combo('540511', 'click', (
-            Value('540512', '540513', key('LCONTROL'), 'pressed'),
-            Value('4D804F', '4D8050', key('1'), 'click'),
-        )),
+        key_click(0x550100, "A", "RSHIFT"),
         Value('4E003B', '4E003C', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('MasterAG', '4D8051', (
-        Combo('540514', 'click', (
-            Value('540515', '540516', key('LCONTROL'), 'pressed'),
-            Value('4D8052', '4D8053', key('2'), 'click'),
-        )),
+        key_click(0x550105, "S", "RSHIFT"),
         Value('4E003D', '4E003E', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('Dogfight', '4D8054', (
-        Combo('540517', 'click', (
-            Value('540518', '540519', key('LCONTROL'), 'pressed'),
-            Value('4D8055', '4D8056', key('3'), 'click'),
-        )),
+        key_click(0x55010A, "D", "RSHIFT"),
         Value('4E003F', '4E0040', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('MissileOverride', '4D8057', (
-        Combo('54051A', 'click', (
-            Value('54051B', '54051C', key('LCONTROL'), 'pressed'),
-            Value('4D8058', '4D8059', key('4'), 'click'),
-        )),
+        key_click(0x55010F, "W", "RSHIFT"),
         Value('4E0041', '4E0042', 'joystick:placeholder', 'joystick:click'),
     )),
-    Action('MasterArm', '4D805A', (
-        Combo('4D805B', 'click', (
-            Value('520922', '520923', key('RCONTROL'), 'pressed'),
-            Value('520924', '520925', key('0'), 'click'),
-        )),
-        Value('4E0043', '4E0044', 'joystick:placeholder', 'joystick:click'),
-    )),
     Action('IdleCutoff', '4C8100', (
-        Combo('4C8101', 'pressed', (
-            Value('52091D', '52091E', key('RCONTROL'), 'pressed'),
-            Value('52091F', '520920', key('I'), 'pressed'),
-        )),
+        pad_combo(0x570023, 'left', 'view', 'pressed'),
         Value('4C8103', '4C8104', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('EcmToggle', '530101', (
@@ -573,10 +531,7 @@ ACTIONS = (
         Value('540019', '54001A', 'mouse:button3', 'click'),
     )),
     Action('SubMode', '4D8063', (
-        Combo('54001B', 'click', (
-            Value('54001C', '54001D', key('LCONTROL'), 'pressed'),
-            Value('4D8064', '4D8065', key('5'), 'click'),
-        )),
+        key_click(0x550114, "Q", "RSHIFT"),
         Value('4E0047', '4E0048', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('CursorUp', '4D8066', (
@@ -596,6 +551,7 @@ ACTIONS = (
         Value('4E001F', '4E0020', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('Designate', '4D8072', (
+        pad_combo(0x570046, 'left', 'pad_up'),
         Value('4D8073', '4D8074', key('I'), 'click'),
         Value('4E0049', '4E004A', 'joystick:placeholder', 'joystick:click'),
         Value('54001E', '54001F', 'mouse:button4', 'click'),
@@ -603,25 +559,22 @@ ACTIONS = (
             Value('540023', '540024', 'gamepad0:thumb_left', 'gamepad:pressed'),
             Value('540020', '540021', 'gamepad0:shoulder_right', 'gamepad:click'),
         )),
-        Combo('54051F', 'click', (
-            Value('540520', '540521', key('LCONTROL'), 'pressed'),
-            Value('54051D', '54051E', key('F'), 'click'),
-        )),
     )),
     Action('Reject', '4D8075', (
+        pad_combo(0x57004B, 'left', 'pad_down'),
         Value('4D8076', '4D8077', key('O'), 'click'),
         Value('4E004B', '4E004C', 'joystick:placeholder', 'joystick:click'),
         Combo('540027', 'gamepad:click', (
             Value('540028', '540029', 'gamepad0:thumb_left', 'gamepad:pressed'),
             Value('540025', '540026', 'gamepad0:shoulder_left', 'gamepad:click'),
         )),
-        Combo('540524', 'click', (
-            Value('540525', '540526', key('LCONTROL'), 'pressed'),
-            Value('540522', '540523', key('Z'), 'click'),
-        )),
     )),
     Action('TargetStep', '4D8078', (
-        Value('4D8079', '4D807A', key('APOSTROPHE'), 'pressed'),
+        pad_combo(0x570055, 'left', 'pad_right', 'pressed'),
+        Combo('580009', 'pressed', (
+            Value('58000A', '58000B', key('RSHIFT'), 'pressed'),
+            Value('4D8079', '4D807A', key('RETURN'), 'pressed'),
+        )),
         Value('4E0021', '4E0022', 'joystick:placeholder', 'joystick:pressed'),
         Combo('540411', 'gamepad:pressed', (
             Value('540412', '540413', 'gamepad0:thumb_left', 'gamepad:pressed'),
@@ -655,19 +608,16 @@ ACTIONS = (
         Value('4E0025', '4E0026', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('Rearm', '4D808A', (
-        Value('4D808B', '4D808C', key('DELETE'), 'click'),
+        pad_combo(0x570041, 'left', 'y'),
+        Combo('58000C', 'click', (
+            Value('58000D', '58000E', key('RSHIFT'), 'pressed'),
+            Value('4D808B', '4D808C', key('INSERT'), 'click'),
+        )),
         Value('4E0053', '4E0054', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('UiPick', '4D808D', (
         Value('4D808E', '4D808F', 'mouse:button0', 'pressed'),
         Value('4D8E08', '4D8E09', 'gamepad0:a', 'gamepad:pressed'),
-    )),
-    Action('Lase', '4D8090', (
-        Combo('54002A', 'pressed', (
-            Value('54002B', '54002C', key('RCONTROL'), 'pressed'),
-            Value('4D8091', '4D8092', key('END'), 'pressed'),
-        )),
-        Value('4E0027', '4E0028', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('SoflamZoom', '4D6C20', (
         Combo('54040E', 'axis', (
@@ -676,7 +626,6 @@ ACTIONS = (
         )),
     )),
     Action('Soflam', '4D6C10', (
-        Value('4D6C11', '4D6C12', key('F4'), 'pressed'),
         Combo('540416', 'gamepad:pressed', (
             Value('540417', '540418', 'gamepad0:thumb_left', 'gamepad:pressed'),
             Value('4D6C13', '4D6C14', 'gamepad0:right_trigger', 'gamepad:pressed'),
@@ -684,57 +633,24 @@ ACTIONS = (
         Value('4E002B', '4E002C', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('Soi', '4D8093', (
-        Combo('540527', 'click', (
-            Value('540528', '540529', key('LCONTROL'), 'pressed'),
-            Value('520929', '52092A', key('V'), 'click'),
-        )),
+        pad_combo(0x570050, 'left', 'pad_left'),
+        key_click(0x550119, "TAB", "RSHIFT"),
         Value('4E0055', '4E0056', 'joystick:placeholder', 'joystick:click'),
         Combo('54002F', 'gamepad:click', (
             Value('540030', '540031', 'gamepad0:thumb_left', 'gamepad:pressed'),
             Value('54002D', '54002E', 'gamepad0:right_thumb_vertical+', 'gamepad:click'),
         )),
     )),
-    Action('Snowplow', '4D8096', (
-        Combo('540419', 'click', (
-            Value('54041A', '54041B', key('RCONTROL'), 'pressed'),
-            Value('4D8097', '4D8098', key('J'), 'click'),
-        )),
-        Value('4E0057', '4E0058', 'joystick:placeholder', 'joystick:click'),
-    )),
     Action('HeadMove', '4D8F13', (
-        Value('4D8F14', '4D8F15', key('L'), 'pressed'),
+        Value('4D8F14', '4D8F15', key('LMENU'), 'pressed'),
         Value('4E0029', '4E002A', 'joystick:placeholder', 'joystick:pressed'),
     )),
-    Action('SwitchSeat', '4F0200', (
-        Combo('540032', 'click', (
-            Value('540033', '540034', key('RCONTROL'), 'pressed'),
-            Value('4F0201', '4F0202', key('O'), 'click'),
-        )),
-        Value('4F0203', '4F0204', 'joystick:placeholder', 'joystick:click'),
-    )),
     Action('HeadReset', '4D8F19', (
-        Value('4D8F1A', '4D8F1B', key('M'), 'click'),
+        Combo('58000F', 'click', (
+            Value('580010', '580011', key('RSHIFT'), 'pressed'),
+            Value('4D8F1A', '4D8F1B', key('HOME'), 'click'),
+        )),
         Value('4E005B', '4E005C', 'joystick:placeholder', 'joystick:click'),
-    )),
-    Action('Canopy', '4D8F10', (
-        Combo('540035', 'click', (
-            Value('540036', '540037', key('RSHIFT'), 'pressed'),
-            Value('4D8F11', '4D8F12', key('F11'), 'click'),
-        )),
-        Value('4E005D', '4E005E', 'joystick:placeholder', 'joystick:click'),
-    )),
-    Action('Probe', '4E0A01', (
-        Value('4E0A02', '4E0A03', 'joystick:placeholder', 'joystick:click'),
-    )),
-    Action('WingFold', '4E0B01', (
-        Value('4E0B02', '4E0B03', 'joystick:placeholder', 'joystick:click'),
-    )),
-    Action('PodStandby', '4D8099', (
-        Combo('540038', 'click', (
-            Value('540039', '54003A', key('RCONTROL'), 'pressed'),
-            Value('4D809A', '4D809B', key('K'), 'click'),
-        )),
-        Value('4E0059', '4E005A', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('PadMod', '4D8E0A', (
         Value('4D8E0B', '4D8E0C', 'gamepad0:thumb_left', 'gamepad:pressed'),
@@ -776,9 +692,6 @@ ACTIONS = (
             Value('54004A', '54004B', 'gamepad0:b', 'gamepad:pressed'),
         )),
     )),
-    Action('PadL3', '4D8E1F', (
-        Value('4D8E20', '4D8E21', 'gamepad0:y', 'gamepad:pressed'),
-    )),
     Action('YawAxis', '4E0063', (
         Value('4E0064', '4E0065', 'joystick:placeholder', 'joystick:axis'),
     ), analog=True),
@@ -801,11 +714,18 @@ ACTIONS = (
         Value('4FB60E', '4FB60F', 'joystick:placeholder', 'joystick:axis'),
     ), analog=True),
     Action('CursorAxisX', '4E006C', (
+        pad_combo(0x57005F, 'right', 'right_thumb_horizontal+', 'axis'),
+        pad_combo(0x57005A, 'right', 'right_thumb_horizontal-', 'axis', -1),
         Value('4E006D', '4E006E', 'joystick:placeholder', 'joystick:axis'),
     ), analog=True),
     Action('CursorAxisY', '4E006F', (
+        pad_combo(0x570069, 'right', 'right_thumb_vertical+', 'axis', -1),
+        pad_combo(0x570064, 'right', 'right_thumb_vertical-', 'axis'),
         Value('4E0070', '4E0071', 'joystick:placeholder', 'joystick:axis'),
     ), analog=True),
+    Action('WingFold', '4E0B01', (
+        Value('4E0B02', '4E0B03', 'joystick:placeholder', 'joystick:click'),
+    )),
     Action('EngineLeft', '4F0004', (
         Value('4F0005', '4F0006', 'joystick:placeholder', 'joystick:click'),
     )),
@@ -857,42 +777,35 @@ ACTIONS = (
     Action('ApOff', '4F001C', (
         Combo('520050', 'click', (
             Value('520051', '520052', key('RCONTROL'), 'pressed'),
-            Value('520053', '520054', key('Z'), 'click'),
+            Value('520053', '520054', key('A'), 'click'),
         )),
         Value('4F001D', '4F001E', 'joystick:placeholder', 'joystick:click'),
-    )),
-    Action('Hook', '4F0020', (
-        Combo('530205', 'click', (
-            Value('530305', '530405', key('RCONTROL'), 'pressed'),
-            Value('520042', '520902', key('F11'), 'click'),
-        )),
-        Value('4F0021', '4F0022', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('HudBrightnessUp', '4F0454', (
         Combo('520029', 'pressed', (
             Value('52002A', '52002B', key('RSHIFT'), 'pressed'),
-            Value('52002C', '52002D', key('F7'), 'pressed'),
+            Value('52002C', '52002D', key('8'), 'pressed'),
         )),
         Value('4F0455', '4F0456', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('HudBrightnessDown', '4F0458', (
         Combo('520024', 'pressed', (
             Value('520025', '520026', key('RCONTROL'), 'pressed'),
-            Value('520027', '520028', key('F7'), 'pressed'),
+            Value('520027', '520028', key('8'), 'pressed'),
         )),
         Value('4F0459', '4F045A', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('HudDayUp', '4F045C', (
         Combo('52003D', 'pressed', (
             Value('52003E', '52003F', key('RSHIFT'), 'pressed'),
-            Value('520040', '520041', key('F8'), 'pressed'),
+            Value('520040', '520041', key('J'), 'pressed'),
         )),
         Value('4F045D', '4F045E', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('HudDayDown', '4F0460', (
         Combo('520038', 'pressed', (
             Value('520039', '52003A', key('RCONTROL'), 'pressed'),
-            Value('52003B', '52003C', key('F8'), 'pressed'),
+            Value('52003B', '52003C', key('J'), 'pressed'),
         )),
         Value('4F0461', '4F0462', 'joystick:placeholder', 'joystick:pressed'),
     )),
@@ -908,28 +821,28 @@ ACTIONS = (
     Action('CockpitLightUp', '4F0440', (
         Combo('520033', 'pressed', (
             Value('520034', '520035', key('RSHIFT'), 'pressed'),
-            Value('520036', '520037', key('8'), 'pressed'),
+            Value('520036', '520037', key('9'), 'pressed'),
         )),
         Value('4F0441', '4F0442', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('CockpitLightDown', '4F0444', (
         Combo('52002E', 'pressed', (
             Value('52002F', '520030', key('RCONTROL'), 'pressed'),
-            Value('520031', '520032', key('8'), 'pressed'),
+            Value('520031', '520032', key('9'), 'pressed'),
         )),
         Value('4F0445', '4F0446', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('BaroUp', '4F0024', (
         Combo('520006', 'pressed', (
             Value('520007', '520008', key('RSHIFT'), 'pressed'),
-            Value('520009', '52000A', key('F1'), 'pressed'),
+            Value('520009', '52000A', key('COMMA'), 'pressed'),
         )),
         Value('4F0025', '4F0026', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('BaroDown', '4F0028', (
         Combo('520001', 'pressed', (
             Value('520002', '520003', key('RCONTROL'), 'pressed'),
-            Value('520004', '520005', key('F1'), 'pressed'),
+            Value('520004', '520005', key('COMMA'), 'pressed'),
         )),
         Value('4F0029', '4F002A', 'joystick:placeholder', 'joystick:pressed'),
     )),
@@ -961,27 +874,24 @@ ACTIONS = (
         )),
         Value('4F0039', '4F003A', 'joystick:placeholder', 'joystick:pressed'),
     )),
-    Action('Clock', '4F003C', (
-        Value('4F003D', '4F003E', 'joystick:placeholder', 'joystick:click'),
-    )),
     Action('StandbyCage', '4F0040', (
         Combo('52001F', 'click', (
             Value('520020', '520021', key('RCONTROL'), 'pressed'),
-            Value('520022', '520023', key('F5'), 'click'),
+            Value('520022', '520023', key('BACK'), 'click'),
         )),
         Value('4F0041', '4F0042', 'joystick:placeholder', 'joystick:click'),
     )),
     Action('StandbyTrimUp', '4F0044', (
         Combo('52007E', 'pressed', (
             Value('52007F', '520080', key('RSHIFT'), 'pressed'),
-            Value('520081', '520082', key('F3'), 'pressed'),
+            Value('520081', '520082', key('MINUS'), 'pressed'),
         )),
         Value('4F0045', '4F0046', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('StandbyTrimDown', '4F0048', (
         Combo('520079', 'pressed', (
             Value('52007A', '52007B', key('RCONTROL'), 'pressed'),
-            Value('52007C', '52007D', key('F3'), 'pressed'),
+            Value('52007C', '52007D', key('MINUS'), 'pressed'),
         )),
         Value('4F0049', '4F004A', 'joystick:placeholder', 'joystick:pressed'),
     )),
@@ -998,7 +908,7 @@ ACTIONS = (
     Action('MarkPoint', '4F004C', (
         Combo('520088', 'click', (
             Value('520089', '52008A', key('RCONTROL'), 'pressed'),
-            Value('52008B', '52008C', key('M'), 'click'),
+            Value('52008B', '52008C', key('INSERT'), 'click'),
         )),
         Value('4F004D', '4F004E', 'joystick:placeholder', 'joystick:click'),
     )),
@@ -1030,9 +940,6 @@ ACTIONS = (
         )),
         Value('4F005D', '4F005E', 'joystick:placeholder', 'joystick:click'),
     )),
-    Action('PanelTest', '4F0060', (
-        Value('4F0061', '4F0062', 'joystick:placeholder', 'joystick:click'),
-    )),
     Action('PanelBrightnessUp', '4F0064', (
         Value('4F0065', '4F0066', 'joystick:placeholder', 'joystick:pressed'),
     )),
@@ -1042,18 +949,43 @@ ACTIONS = (
     Action('PanelContrastUp', '4F006C', (
         Combo('52009C', 'pressed', (
             Value('52009D', '52009E', key('RSHIFT'), 'pressed'),
-            Value('52009F', '5200A0', key('9'), 'pressed'),
+            Value('52009F', '5200A0', key('0'), 'pressed'),
         )),
         Value('4F006D', '4F006E', 'joystick:placeholder', 'joystick:pressed'),
     )),
     Action('PanelContrastDown', '4F0070', (
         Combo('520097', 'pressed', (
             Value('520098', '520099', key('RCONTROL'), 'pressed'),
-            Value('52009A', '52009B', key('9'), 'pressed'),
+            Value('52009A', '52009B', key('0'), 'pressed'),
         )),
         Value('4F0071', '4F0072', 'joystick:placeholder', 'joystick:pressed'),
     )),
+    *(action for _, button, on, off, first_id in STATE_KEY_PAIRS for action in (
+        paired_action(on, first_id, button, "RSHIFT"),
+        paired_action(off, first_id + 8, button, "RCONTROL"),
+    )),
+    Action('LsoMenu', '530000', (
+        Value('530015', '530016', key('Z'), 'click'),
+    )),
     *(deck_action(name, first_id, button) for name, first_id, button, _ in DECK_KEYS + LSO_KEYS),
+    Action('WheelMenuUp', '560000', (
+        Value('560001', '560002', key('UP'), 'click'),
+        Value('560003', '560004', 'gamepad0:pad_up', 'gamepad:click'),
+    )),
+    Action('WheelMenuDown', '560005', (
+        Value('560006', '560007', key('DOWN'), 'click'),
+        Value('560008', '560009', 'gamepad0:pad_down', 'gamepad:click'),
+    )),
+    Action('WheelMenuExecute', '56000A', (
+        Value('56000B', '56000C', key('RETURN'), 'click'),
+        Value('56000D', '56000E', 'gamepad0:x', 'gamepad:click'),
+    )),
+    Action('WheelMenuClose', '56000F', (
+        Value('560010', '560011', key('ESCAPE'), 'click'),
+    )),
+    Action('WheelMenuScroll', '560012', (
+        Value('560013', '560014', 'mouse:wheel', 'axis'),
+    ), analog=True),
 )
 
 # Context name, priority, flags, and action names in registration order.
@@ -1062,50 +994,49 @@ CONTEXTS = (
         'LookRight', 'LookLeft', 'LookUp', 'LookDown', 'PitchUp',
         'PitchDown', 'RollLeft', 'RollRight', 'YawLeft', 'YawRight',
         'ThrottleUp', 'ThrottleDown', 'PitchAxis', 'RollAxis', 'Brake',
-        'Engine', 'Gear', 'Flaps', 'ParkingBrake', 'Hud', 'HudOpacity',
+        'Engine', 'EngineStart', 'Gear', 'Flaps', 'ParkingBrake', 'Hud', 'HudOpacity', 'LsoMenu',
         'Click', 'Trigger', 'Release', 'MasterAA', 'MasterAG',
-        'Dogfight', 'MissileOverride', 'MasterArm', 'Decoys', 'IdleCutoff',
+        'Dogfight', 'MissileOverride', 'Decoys', 'IdleCutoff',
         'EcmToggle', 'CmsAft', 'CmsRight', 'SubMode',
         'CursorUp', 'CursorDown', 'CursorLeft', 'CursorRight', 'Designate',
         'Reject', 'TargetStep', 'RadarMode', 'ScopeDown', 'ScopeUp', 'Azimuth', 'Bars',
-        'AntennaUp', 'AntennaDown', 'Rearm', 'Lase', 'Soi',
-        'Snowplow', 'PodStandby', 'Canopy', 'Probe', 'WingFold', 'EngineLeft',
+        'AntennaUp', 'AntennaDown', 'Rearm', 'Soi',
+        'WingFold', 'EngineLeft',
         'EngineRight', 'ThrottleLeftUp', 'ThrottleLeftDown', 'ThrottleLeftAxis', 'ThrottleRightUp',
         'ThrottleRightDown', 'ThrottleRightAxis', 'LimitLeftUp', 'LimitLeftDown', 'LimitRightUp',
-        'LimitRightDown', 'ApOff', 'Hook', 'HudBrightnessUp', 'HudBrightnessDown',
+        'LimitRightDown', 'ApOff', 'HudBrightnessUp', 'HudBrightnessDown',
         'HudDayUp', 'HudDayDown', 'IndicatorLight', 'IndexerLightUp', 'IndexerLightDown',
         'CockpitLightUp', 'CockpitLightDown', 'BaroUp', 'BaroDown', 'HeadingUp',
-        'HeadingDown', 'CourseUp', 'CourseDown', 'Clock', 'StandbyCage',
+        'HeadingDown', 'CourseUp', 'CourseDown', 'StandbyCage',
         'StandbyTrimUp', 'StandbyTrimDown', 'CautionAck', 'LampTest', 'MarkPoint',
-        'KeypadBrightnessUp', 'KeypadBrightnessDown', 'PanelNav', 'PanelInst', 'PanelTest',
+        'KeypadBrightnessUp', 'KeypadBrightnessDown', 'PanelNav', 'PanelInst',
         'PanelBrightnessUp', 'PanelBrightnessDown', 'PanelContrastUp', 'PanelContrastDown', 'HeadMove',
-        'HeadReset', 'PadMod', 'PadUp', 'PadDown', 'PadLeft',
-        'PadRight', 'PadA', 'PadB', 'YawAxis', 'ThrottleAxis',
+        'HeadReset', 'PadMod', 'PadA', 'PadB', 'YawAxis', 'ThrottleAxis',
         'BrakeAxis', 'BrakeLeft', 'BrakeLeftAxis', 'BrakeRight', 'BrakeRightAxis',
-        'CursorAxisX', 'CursorAxisY', 'PadL3',
+        'CursorAxisX', 'CursorAxisY',
     )),
     ('PilotWeaponContext', 100, 2, ('WeaponStep',)),
     ('ClickableCockpitContext', 100, 2, ('Cursor',)),
-    ('KeyboardAircraftContext', 100, 2, ('MainPowerOn', 'MainPowerBattery', 'MainPowerOff', 'KeyboardTrigger')),
-    ('KeyboardPanelContext', 100, 2, ('KeyboardPanel', 'PanelPrevious', 'PanelNext', 'PanelDecrease', 'PanelIncrease')),
+    ('MainPowerContext', 100, 2, ('MainPowerOn', 'MainPowerOff')),
+    ('KeyboardAircraftContext', 100, 2, ('KeyboardTrigger',)),
+    ('KeyboardPanelContext', 105, 2, ('CockpitPanelShow', 'CockpitPanelHide', 'KeyboardPanel', 'PanelPrevious', 'PanelNext', 'PanelDecrease', 'PanelIncrease')),
     ('WingContext', 105, 2, (
         'SweepMode', 'SweepForward', 'SweepAft',
     )),
     ('TwinPanelContext', 100, 2, (
         'ApAttitude', 'ApAltitude', 'ApHeading', 'ApBank', 'ApNavigation',
         'PitchTrimUp', 'PitchTrimDown', 'RollTrimDown', 'RollTrimUp', 'YawTrimDown',
-        'YawTrimUp', 'LandingLightDown', 'LandingLightUp', 'Beacon', 'PositionLightDown',
-        'PositionLightUp', 'GeneratorLeft', 'FuelFeedLeft', 'GeneratorRight', 'FuelFeedRight',
-        'MainPowerOn', 'MainPowerBattery', 'MainPowerOff', 'DisplayPower', 'DisplayDim', 'DisplayBright',
-        'AirScope',
+        'YawTrimUp',
+        'GeneratorLeft', 'FuelFeedLeft', 'GeneratorRight', 'FuelFeedRight',
     )),
-    ('SoloViewContext', 100, 2, (
-        'SwitchSeat',
+    ('TwinDisplayContext', 100, 2, (
+        'DisplayDim', 'DisplayBright',
     )),
+    ('SoloViewContext', 100, 2, ()),
     ('ObserverContext', 100, 2, (
         'LookRight', 'LookLeft', 'LookUp', 'LookDown', 'HeadMove',
         'HeadReset', 'BaroUp', 'BaroDown', 'HeadingUp', 'HeadingDown',
-        'CourseUp', 'CourseDown', 'CockpitLightUp', 'CockpitLightDown', 'Clock',
+        'CourseUp', 'CourseDown', 'CockpitLightUp', 'CockpitLightDown',
         'StandbyCage', 'CautionAck', 'LampTest', 'MarkPoint', 'KeypadBrightnessUp',
         'KeypadBrightnessDown', 'CursorUp', 'CursorDown', 'CursorLeft', 'CursorRight',
         'Designate', 'Reject', 'TargetStep', 'RadarMode', 'ScopeDown', 'ScopeUp', 'Azimuth',
@@ -1114,26 +1045,40 @@ CONTEXTS = (
     ('LeaveContext', 115, 2, (
         'Leave',
     )),
-    ('AirbrakeContext', 100, 2, (
+    ('AirbrakeContext', 99, 2, (
         'Airbrake',
     )),
     ('CursorContext', 110, 2, (
         'Hold', 'Wheel',
     )),
+    ('FreelookMouseContext', 120, 2, ('LookRight', 'LookLeft', 'LookUp', 'LookDown')),
     ('CursorMenuContext', 50, 4, (
         'MenuBack', 'MenuBackHold', 'MenuOpen', 'MenuOpenWB', 'MenuBackWB', 'EditorToggle', 'ChatToggle',
     )),
+    # Overlay (2) keeps lower contexts active. Exclusive (8) consumes only the bound sources.
+    ('PanelCloseContext', 106, 10, ('WheelMenuClose',)),
+    ('MenuBackContext', 120, 10, ('MenuBack',)),
     ('RearmContext', 100, None, (
         'UiPick', 'PadUp', 'PadDown', 'PadLeft', 'PadRight',
     )),
     ('LaseContext', 20, 2, (
-        'Lase', 'Soflam',
+        'Soflam', 'LaserOn', 'LaserOff',
     )),
     ('SoflamContext', 21, 2, (
         'SoflamZoom',
     )),
-    ('DeckContext', 110, 2, tuple(item[0] for item in DECK_KEYS)),
-    ('LsoMenuContext', 110, 2, tuple(item[0] for item in LSO_KEYS)),
+    ('DeckContext', 110, 2, ('LsoMenu', *(item[0] for item in DECK_KEYS))),
+    ('LsoMenuContext', 110, 10, ('WheelMenuClose', *(item[0] for item in LSO_KEYS))),
+    # Modal, above GlobalContext (10000) and the standard Esc handlers in IngameContext and MenuContext.
+    ('WheelMenuContext', 10001, 0, ('LsoMenu', *(item[0] for item in WHEEL_MENU_ENTRIES))),
+)
+
+
+CONTEXTS = tuple(
+    (name, priority, flags, refs + tuple(
+        action for context, _, on, off, _ in STATE_KEY_PAIRS if context == name for action in (on, off)
+    ))
+    for name, priority, flags, refs in CONTEXTS
 )
 
 
@@ -1147,47 +1092,245 @@ def render_config():
         if flags is not None:
             lines.append(f"   Flags {flags}")
         lines.append("   ActionRefs {")
-        lines.extend(f'    "{action if name == "CursorMenuContext" else action_name(action)}"' for action in refs)
+        vanilla_refs = name in {"CursorMenuContext", "MenuBackContext"}
+        lines.extend(f'    "{action if vanilla_refs else action_name(action)}"' for action in refs)
         lines.extend(("   }", "  }"))
     return "\n".join((*lines, " }", "}", ""))
 
 
-def render_menu(menu):
-    categories = (
-        ("530018", "Deck", tuple((name, f"{entry_id:06X}", "click") for name, _, _, entry_id in DECK_KEYS + LSO_KEYS)),
-        ("550046", "Keyboard", KEYBOARD_ENTRIES),
-    )
-    close = " }\n}\n"
-    for category, _, _ in categories:
-        menu = re.sub(rf"^  SCR_KeyBindingCategory {re.escape(guid(category))} \{{\n.*?^  \}}\n",
-                      "", menu, flags=re.M | re.S)
-    if not menu.endswith(close):
-        raise ValueError("Unexpected end of keyBindingMenu.conf")
+def render_menu_entries(entries):
     lines = []
-    for category, group, entries in categories:
+    for name, entry_id, preset in entries:
         lines.extend((
-            f"  SCR_KeyBindingCategory {guid(category)} {{",
-            f'   m_sName "ISA_FlightCore{group}"',
-            f'   m_sDisplayName "#ISA_FC_Menu_{group}"',
-            "   m_KeyBindingEntries {",
+            f"    SCR_KeyBindingEntry {guid(entry_id)} {{",
+            f'     m_sActionName "{action_name(name)}"',
+            f'     m_sDisplayName "#ISA_FC_Input_{name}"',
+            f'     m_sPreset "{preset}"',
         ))
-        for name, entry_id, preset in entries:
-            lines.extend((
-                f"    SCR_KeyBindingEntry {guid(entry_id)} {{",
-                f'     m_sActionName "{action_name(name)}"',
-                f'     m_sDisplayName "#ISA_FC_Input_{name}"',
-                f'     m_sPreset "{preset}"',
-            ))
-            if preset == "pressed":
-                lines.append("     m_ePrefixType CONTINUOUS")
-            lines.append("    }")
-        lines.extend(("   }", "  }"))
-    return menu.removesuffix(close) + "\n".join((*lines, close))
+        if preset == "pressed" or (preset == "axis" and name != "WheelMenuScroll"):
+            lines.append("     m_ePrefixType CONTINUOUS")
+        lines.append("    }")
+    return "\n".join((*lines, ""))
+
+
+# Keep menu placement independent of context registration order.
+def render_menu():
+    pairs = {
+        on: ((on, f"{base + 6:06X}", "click"), (off, f"{base + 14:06X}", "click"))
+        for _, _, on, off, base in STATE_KEY_PAIRS
+    }
+    sections = (
+        ("FLIGHT_CONTROLS", "4D9001", (
+            ("PitchDown", "4D9002", "pressed"),
+            ("PitchUp", "4D9003", "pressed"),
+            ("RollLeft", "4D9004", "pressed"),
+            ("RollRight", "4D9005", "pressed"),
+            ("YawLeft", "4D9006", "pressed"),
+            ("YawRight", "4D9007", "pressed"),
+            ("ThrottleUp", "4D9008", "pressed"),
+            ("ThrottleDown", "4D9009", "pressed"),
+            ("Brake", "4D900A", "pressed"),
+            ("ParkingBrake", "4D900B", "click"),
+            ("Leave", "4F0A15", "pressed"),
+            ("Airbrake", "4D900C", "click"),
+            ENGINE_START_ENTRY,
+            *pairs["EngineIdle"],
+            *pairs["GearDown"],
+            *pairs["FlapsExtend"],
+            *pairs["CanopyOpen"],
+        )),
+        ("TWIN_ENGINE_POWER_AND_DISPLAYS", "540580", (
+            ("MainPowerOn", "510006", "click"),
+            ("MainPowerOff", "51000C", "click"),
+            *pairs["DisplayPowerOn"],
+            ("DisplayBright", "51001E", "click"),
+            ("DisplayDim", "510018", "click"),
+        )),
+        ("AIRCRAFT_SYSTEMS", "4F0193", (
+            ("SweepMode", "520609", "click"),
+            ("SweepForward", "520612", "pressed"),
+            ("SweepAft", "52061B", "pressed"),
+            ("ApOff", "4F001F", "click"),
+            ("ApAttitude", "52004A", "click"),
+            ("ApAltitude", "520058", "click"),
+            ("ApHeading", "520061", "click"),
+            ("ApBank", "52006A", "click"),
+            ("ApNavigation", "520073", "click"),
+            ("PitchTrimUp", "5200A4", "pressed"),
+            ("PitchTrimDown", "5200AD", "pressed"),
+            ("RollTrimDown", "5200B6", "pressed"),
+            ("RollTrimUp", "5200BF", "pressed"),
+            ("YawTrimDown", "5200C8", "pressed"),
+            ("YawTrimUp", "5200D1", "pressed"),
+            *pairs["LandingLightsOn"],
+            *pairs["BeaconOn"],
+            *pairs["PositionLightsOn"],
+            *pairs["HookDown"],
+            *pairs["ProbeExtend"],
+            ("WingFold", "4D90F1", "click"),
+            ("EngineLeft", "4F0007", "click"),
+            ("EngineRight", "4F000B", "click"),
+            ("GeneratorLeft", "520504", "click"),
+            ("GeneratorRight", "52050C", "click"),
+            ("FuelFeedLeft", "520508", "click"),
+            ("FuelFeedRight", "520510", "click"),
+            ("ThrottleLeftUp", "4FA904", "pressed"),
+            ("ThrottleLeftDown", "4FA908", "pressed"),
+            ("ThrottleRightUp", "4FA910", "pressed"),
+            ("ThrottleRightDown", "4FA914", "pressed"),
+            ("LimitLeftUp", "4F000F", "pressed"),
+            ("LimitLeftDown", "4F0013", "pressed"),
+            ("LimitRightUp", "4F0017", "pressed"),
+            ("LimitRightDown", "4F001B", "pressed"),
+        )),
+        ("INSTRUMENTS_AND_NAVIGATION_OCCUPIED_SEAT", "4F0197", (
+            ("HudBrightnessUp", "4F0457", "pressed"),
+            ("HudBrightnessDown", "4F045B", "pressed"),
+            ("HudDayUp", "4F045F", "pressed"),
+            ("HudDayDown", "4F0463", "pressed"),
+            ("CockpitLightUp", "4F0443", "pressed"),
+            ("CockpitLightDown", "4F0447", "pressed"),
+            ("BaroUp", "4F0027", "pressed"),
+            ("BaroDown", "4F002B", "pressed"),
+            ("HeadingUp", "4F002F", "pressed"),
+            ("HeadingDown", "4F0033", "pressed"),
+            ("CourseUp", "4F0037", "pressed"),
+            ("CourseDown", "4F003B", "pressed"),
+            ("StandbyCage", "4F0043", "click"),
+            ("StandbyTrimUp", "4F0047", "pressed"),
+            ("StandbyTrimDown", "4F004B", "pressed"),
+            ("IndicatorLight", "4F044B", "click"),
+            ("IndexerLightUp", "4F044F", "pressed"),
+            ("IndexerLightDown", "4F0453", "pressed"),
+            ("LampTest", "4F0307", "click"),
+            ("PanelContrastUp", "4F006F", "pressed"),
+            ("PanelContrastDown", "4F0073", "pressed"),
+            ("CautionAck", "4F0303", "click"),
+            ("MarkPoint", "4F004F", "click"),
+            ("KeypadBrightnessUp", "4F0053", "pressed"),
+            ("KeypadBrightnessDown", "4F0057", "pressed"),
+            ("PanelNav", "4F005B", "click"),
+            ("PanelInst", "4F005F", "click"),
+            ("PanelBrightnessUp", "4F0067", "pressed"),
+            ("PanelBrightnessDown", "4F006B", "pressed"),
+        )),
+        ("WEAPONS", "4D9010", (
+            ("KeyboardTrigger", "550040", "pressed"),
+            ("Release", "4D9012", "pressed"),
+            ("MasterAA", "4D9013", "click"),
+            ("MasterAG", "4D9014", "click"),
+            ("Dogfight", "4D9015", "click"),
+            ("MissileOverride", "4D9016", "click"),
+            *pairs["MasterArmOn"],
+            ("WeaponStep", "4D9018", "click"),
+            ("SubMode", "4D9019", "click"),
+            ("Decoys", "4D901A", "pressed"),
+        )),
+        ("SENSORS", "4D901C", (
+            *pairs["AirScopeShow"],
+            ("EcmToggle", "530106", "click"),
+            ("Soi", "4D901D", "click"),
+            ("CursorUp", "4D901E", "pressed"),
+            ("CursorDown", "4D901F", "pressed"),
+            ("CursorLeft", "4D9020", "pressed"),
+            ("CursorRight", "4D9021", "pressed"),
+            ("Designate", "4D9022", "click"),
+            ("Reject", "4D9023", "click"),
+            ("TargetStep", "4D9024", "pressed"),
+            ("RadarMode", "4D9025", "click"),
+            ("ScopeDown", "51002A", "click"),
+            ("ScopeUp", "510030", "click"),
+            ("Azimuth", "4D9026", "click"),
+            ("Bars", "4D9027", "click"),
+            ("AntennaUp", "4D9028", "pressed"),
+            ("AntennaDown", "4D9029", "pressed"),
+            *pairs["LaserOn"],
+            *pairs["SnowplowOn"],
+            *pairs["PodOperate"],
+            ("Soflam", "4D903F", "pressed"),
+            ("SoflamZoom", "4D9040", "axis"),
+        )),
+        ("VIEW_AND_DISPLAYS", "4D902D", (
+            ("Cursor", "4D902E", "click"),
+            *pairs["CockpitPanelShow"],
+            ("PanelPrevious", "550042", "click"),
+            ("PanelNext", "550043", "click"),
+            ("PanelDecrease", "550044", "click"),
+            ("PanelIncrease", "550045", "pressed"),
+            *pairs["OverlayShow"],
+            ("HudOpacity", "540583", "click"),
+            ("HeadMove", "4D9041", "pressed"),
+            *pairs["SoloRearView"],
+            ("HeadReset", "4D9042", "click"),
+            ("LookUp", "4D9043", "axis"),
+            ("LookDown", "4D9044", "axis"),
+            ("LookLeft", "4D9045", "axis"),
+            ("LookRight", "4D9046", "axis"),
+            ("Click", "4D9047", "pressed"),
+            ("Wheel", "4D9049", "axis"),
+        )),
+        ("REARM", "570080", (
+            ("Rearm", "4D901B", "click"),
+            ("UiPick", "4D904A", "pressed"),
+            ("PadUp", "4D9032", "pressed"),
+            ("PadDown", "4D9033", "pressed"),
+            ("PadLeft", "4D9034", "pressed"),
+            ("PadRight", "4D9035", "pressed"),
+        )),
+        ("CARRIER_OPS", "53003C", (
+            MENU_TOGGLE_ENTRY, *WHEEL_MENU_ENTRIES,
+            *((name, f"{entry_id:06X}", "click") for name, _, _, entry_id in DECK_KEYS + LSO_KEYS),
+        )),
+        ("GAMEPAD_AND_FLIGHT_STICK", "4D9030", (
+            ("Engine", "4D900D", "click"),
+            ("IdleCutoff", "4C8105", "pressed"),
+            ("Gear", "4D900E", "click"),
+            ("Flaps", "4D900F", "click"),
+            ("Hud", "4D902F", "click"),
+            ("KeyboardPanel", "550041", "click"),
+            ("PitchAxis", "4D9038", "axis"),
+            ("RollAxis", "4D9039", "axis"),
+            ("PadMod", "4D9031", "pressed"),
+            ("PadA", "4D904B", "pressed"),
+            ("PadB", "4D904C", "pressed"),
+            ("Trigger", "4D9011", "pressed"),
+            ("YawAxis", "4D903A", "axis"),
+            ("ThrottleAxis", "4D903B", "axis"),
+            ("ThrottleLeftAxis", "4FA90C", "axis"),
+            ("ThrottleRightAxis", "4FA918", "axis"),
+            ("BrakeAxis", "4D903C", "axis"),
+            ("BrakeLeftAxis", "4FB608", "axis"),
+            ("BrakeLeft", "4FB604", "pressed"),
+            ("BrakeRightAxis", "4FB610", "axis"),
+            ("BrakeRight", "4FB60C", "pressed"),
+            ("CursorAxisX", "4D903D", "axis"),
+            ("CursorAxisY", "4D903E", "axis"),
+            ("CmsAft", "4C8110", "pressed"),
+            ("CmsRight", "4C8111", "pressed"),
+            ("Hold", "4D9048", "pressed"),
+        )),
+    )
+    lines = [
+        "SCR_KeyBindingMenuConfig {",
+        " m_KeyBindingCategories {",
+        f"  SCR_KeyBindingCategory {guid('4D9000')} {{",
+        '   m_sName "ISA_FlightCore"',
+        '   m_sDisplayName "#ISA_FC_Menu_Flight"',
+        "   m_KeyBindingEntries {",
+    ]
+    for section, entry_id, entries in sections:
+        lines.extend((
+            f"    SCR_KeyBindingEntry {guid(entry_id)} {{",
+            '     m_sActionName "separator"',
+            f'     m_sDisplayName "#ISA_FC_MenuSection_{section}"',
+            "    }",
+            render_menu_entries(entries).rstrip(),
+        ))
+    return "\n".join((*lines, "   }", "  }", " }", "}", ""))
 
 
 if __name__ == "__main__":
-    menu = render_menu(MENU_OUTPUT.read_text(encoding="utf-8"))
     OUTPUT.write_text(render_config(), encoding="utf-8", newline="\n")
-    MENU_OUTPUT.write_text(menu, encoding="utf-8", newline="\n")
+    MENU_OUTPUT.write_text(render_menu(), encoding="utf-8", newline="\n")
     print(f"Wrote {OUTPUT}")
     print(f"Wrote {MENU_OUTPUT}")

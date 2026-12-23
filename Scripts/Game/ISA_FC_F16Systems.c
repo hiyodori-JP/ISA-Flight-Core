@@ -130,32 +130,42 @@ class ISA_FC_F16Systems
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! A switch is worked. \return false where the aircraft will not have it (the switch goes back)
-	bool Allow(ISA_FC_AircraftComponent plane, ISA_FC_Switches switches, string id, int state)
+	//! Shared by the JFS switch and the engine-start binding.
+	static bool TryStart(ISA_FC_AircraftComponent plane, ISA_FC_Switches switches)
 	{
 		ISA_FC_State flight = plane.GetState();
-		if (id == "JFS" && state != 1 && flight.m_eEngine == ISA_FC_EEngineState.OFF)
+		if (!switches || flight.m_eEngine != ISA_FC_EEngineState.OFF)
+			return false;
+
+		string missing;
+		if (switches.State("MAIN_PWR", 1) == 0)
+			missing = "MAIN PWR is OFF";
+		else if (switches.State("MASTER", 1) == 0)
+			missing = "FUEL MASTER is OFF";
+		else if (switches.State("ENG_FEED", 1) == 0)
+			missing = "ENG FEED is OFF";
+		else if (flight.m_bThrottleIdle)
+			missing = "the throttle is not at OFF";
+
+		if (!missing.IsEmpty())
 		{
-			string missing;
-			if (switches.State("MASTER", 1) == 0)
-				missing = "FUEL MASTER is OFF";
-			else if (switches.State("ENG_FEED", 1) == 0)
-				missing = "ENG FEED is OFF";
-			else if (flight.m_bThrottleIdle)
-				missing = "the throttle is not at OFF";
-			if (!missing.IsEmpty())
-			{
-				PrintFormat("[ISA_FC] JFS does not start: %1", missing);
-				return false;
-			}
+			PrintFormat("[ISA_FC] JFS does not start: %1", missing);
+			return false;
 		}
+
+		plane.ToggleEngine();
+		return flight.m_eEngine == ISA_FC_EEngineState.STARTING;
+	}
+
+	void SwitchWorked(ISA_FC_AircraftComponent plane, string id)
+	{
+		ISA_FC_State flight = plane.GetState();
 		if (id == "THR_IDLE" && flight.m_eEngine == ISA_FC_EEngineState.STARTING && !flight.m_bThrottleIdle
 			&& flight.m_fRpm < LIGHT_OFF_RPM)
 		{
 			m_bHotStart = true;
 			m_fHotTimer = 0;
 		}
-		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------

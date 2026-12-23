@@ -771,7 +771,7 @@ class ISA_FC_Warnings
 		m_fShakeNext = now + 0.11;
 		float shake = ISA_FC_Audio.Buffet(state, inputs) * 0.16;
 		if (state.m_bOnGround)
-			shake = ISA_FC_Math.Share(state.m_fSpeed, 5, 80) * 0.07;
+			shake = ISA_FC_Math.Share(state.RollingSpeed(), 5, 80) * 0.07;
 		if (shake > 0.008)
 			SCR_CameraShakeManagerComponent.AddCameraShake(shake, shake * 0.7, 0.03, 0.05, 0.08);
 	}

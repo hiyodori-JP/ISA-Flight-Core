@@ -19,11 +19,6 @@ class ISA_FC_PanelBinding
 	// Turning a knob directly still changes only that knob.
 	void LinkedLights(ISA_FC_Switches keys)
 	{
-		if (keys.Id(m_iIndex) == "FC_WING_POS")
-		{
-			keys.Follow("FC_TAIL_POS", Math.ClampInt(keys.State("FC_WING_POS", 1) + m_iWay, 0, 2));
-			return;
-		}
 		if (m_sAction != "ISA_FC_CockpitLightUp" && m_sAction != "ISA_FC_CockpitLightDown") return;
 		int panel, consoles;
 		if (keys.Id(m_iIndex) == "FLOOD")
@@ -86,10 +81,9 @@ class ISA_FC_PanelBindings
 				case "FC_FLOOD": Knob("CockpitLight", i); break;
 				case "FC_QNH":
 				case "FC_BARO": Knob("Baro", i); break;
-				case "FC_CLOCK": Button("Clock", i); break;
 				case "FC_REF_HDG": Knob("Heading", i); break;
 				case "FC_REF_CRS": Knob("Course", i); break;
-				case "DED_BRT": // F-16C standby instrument, legacy switch ID
+				case "DED_BRT": // F-16C standby instrument
 				case "FC_STBY_CAGE": Button("StandbyCage", i); break;
 				case "FC_ACK": Button("CautionAck", i); break;
 				case "MAL_IND":
@@ -108,10 +102,6 @@ class ISA_FC_PanelBindings
 				case "PITCH": Knob("PitchTrim", i); break;
 				case "ROLL": Knob("RollTrim", i); break;
 				case "YAW": Knob("YawTrim", i); break;
-				case "FC_POSITION":
-				case "FC_WING_POS": Knob("PositionLight", i); break;
-				case "LIGHTS": Knob("LandingLight", i); break;
-				case "ANTI_COLL": Button("Beacon", i); break;
 				case "WHEEL_SYM":
 				case "FC_HUD_BRT": Knob("HudBrightness", i); break;
 				case "BRT":
@@ -127,7 +117,6 @@ class ISA_FC_PanelBindings
 				case "FC_LIMIT_L": Knob("LimitLeft", i); break;
 				case "FC_LIMIT_R": Knob("LimitRight", i); break;
 				case "AP_OFF": Button("ApOff", i); break;
-				case "HOOK": Button("Hook", i); break;
 				case "FC_HDG":
 				case "EHSI_HDG": Knob("Heading", i); break;
 				case "FC_CRS":
@@ -135,7 +124,6 @@ class ISA_FC_PanelBindings
 				case "FC_STBY_TRIM": Knob("StandbyTrim", i); break;
 				case "FC_NAV": Button("PanelNav", i); break;
 				case "FC_INST": Button("PanelInst", i); break;
-				case "FC_DISP_TEST": Button("PanelTest", i); break;
 				case "FC_DISP_BRT": Knob("PanelBrightness", i); break;
 				case "FC_D1_CON":
 					if (panel.m_aSwitches[i].m_fRadius == 0) Knob("PanelContrast", i);

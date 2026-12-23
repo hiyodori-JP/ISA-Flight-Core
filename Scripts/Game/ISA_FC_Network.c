@@ -20,6 +20,21 @@ modded class SCR_PlayerController
 			twin.ReceiveFromPilot(settings, left, right, meters, starting);
 	}
 
+	void ISA_FC_SendAutopilotMode(RplId aircraft, int mode)
+	{
+		Rpc(ISA_FC_RpcAsk_AutopilotMode, aircraft, mode);
+	}
+
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void ISA_FC_RpcAsk_AutopilotMode(RplId aircraft, int mode)
+	{
+		if (!GetControlledEntity())
+			return;
+		ISA_FC_AircraftComponent plane = ISA_FC_Flown(aircraft);
+		if (plane)
+			plane.ServerAutopilotMode(mode);
+	}
+
 	void ISA_FC_SendFold(RplId aircraft, int word)
 	{
 		Rpc(ISA_FC_RpcAsk_Fold, aircraft, word);
@@ -185,7 +200,7 @@ modded class SCR_PlayerController
 
 	//------------------------------------------------------------------------------------------------
 	//! This player is lasing that point. Called by whoever lases, on foot or in the pilot seat
-	void ISA_FC_Lase(vector spot, int code)
+	void ISA_FC_SendLaserSpot(vector spot, int code)
 	{
 		if (Replication.IsServer())
 			ISA_FC_Lased(spot, code);
@@ -220,7 +235,9 @@ modded class SCR_PlayerController
 
 	//------------------------------------------------------------------------------------------------
 	protected float m_fISA_FC_LaseWait;
+	protected ISA_FC_DesignatorComponent m_ISA_FC_ActiveDesignator;
 	protected bool m_bISA_FC_Down;
+	protected bool m_bISA_FC_Ready;
 	protected bool m_bISA_FC_Marking;
 	protected float m_fISA_FC_Range = -1;      // [m] what the sight shows, under 0: nothing came back
 	protected float m_fISA_FC_RangeUntil;
@@ -238,18 +255,15 @@ modded class SCR_PlayerController
 	{
 		if (System.IsConsoleApp() || this != GetGame().GetPlayerController())
 			return;
-		InputManager input = GetGame().GetInputManager();
-		input.ActivateContext("ISA_FC_LaseContext");
-		bool down = input.GetActionValue("ISA_FC_Lase") > 0.5 || input.GetActionValue("ISA_FC_Soflam") > 0.5;
-		bool pressed = down && !m_bISA_FC_Down;
-		bool changed = down != m_bISA_FC_Down;
-		m_bISA_FC_Down = down;
-		m_fISA_FC_LaseWait -= timeSlice;
-
 		IEntity me = GetControlledEntity();
+		ChimeraCharacter character = ChimeraCharacter.Cast(me);
+		CompartmentAccessComponent access;
+		if (character)
+			access = character.GetCompartmentAccessComponent();
+
 		IEntity held;
 		ISA_FC_DesignatorComponent designator;
-		if (me && GetIsBinocularsZoomed())
+		if (character && (!access || !access.GetCompartment()) && GetIsBinocularsZoomed() && !ISA_FC_InputGuard.IsBlocked())
 		{
 			SCR_GadgetManagerComponent gadgets = SCR_GadgetManagerComponent.GetGadgetManager(me);
 			if (gadgets && SCR_BinocularsComponent.Cast(gadgets.GetHeldGadgetComponent()))
@@ -257,32 +271,54 @@ modded class SCR_PlayerController
 			if (held)
 				designator = ISA_FC_DesignatorComponent.Cast(held.FindComponent(ISA_FC_DesignatorComponent));
 		}
-		if (!designator)
+		if (m_ISA_FC_ActiveDesignator != designator)
 		{
-			// taken from the eye it stops
+			if (m_ISA_FC_ActiveDesignator && m_bISA_FC_Down)
+				m_ISA_FC_ActiveDesignator.Pose(false);
+			m_ISA_FC_ActiveDesignator = designator;
+			m_bISA_FC_Down = false;
+			m_bISA_FC_Ready = false;
 			m_bISA_FC_Marking = false;
 			m_fISA_FC_RangeUntil = 0;
+		}
+		if (!designator)
+		{
 			if (m_ISA_FC_View)
 				m_ISA_FC_View.Hide();
 			return;
 		}
 
-		if (changed)
-			designator.Pose(down);
-		// the wheel is taken only while the designator is at the eye
+		InputManager input = GetGame().GetInputManager();
+		input.ActivateContext("ISA_FC_LaseContext");
 		input.ActivateContext("ISA_FC_SoflamContext");
+		bool toggleDown = input.GetActionValue("ISA_FC_Soflam") > 0.5;
+		bool down = toggleDown || input.GetActionValue("ISA_FC_LaserOn") > 0.5;
+		if (!down && (input.IsActionActive("ISA_FC_LaserOn") || input.IsActionActive("ISA_FC_Soflam")))
+			m_bISA_FC_Ready = true;
+		bool pressed = m_bISA_FC_Ready && toggleDown && !m_bISA_FC_Down;
+		if (down != m_bISA_FC_Down)
+			designator.Pose(down);
+		m_bISA_FC_Down = down;
+		m_fISA_FC_LaseWait -= timeSlice;
 		float wheel = input.GetActionValue("ISA_FC_SoflamZoom");
 		if (Math.AbsFloat(wheel) > 0.01)
 			designator.Zoom(wheel);
 		float now = ISA_FC_Sensor.Now();
-		if (pressed && designator.m_iMode == ISA_FC_EDesignator.MARK)
+		bool stopMarking = input.GetActionTriggered("ISA_FC_LaserOff");
+		bool startLaser = m_bISA_FC_Ready && input.GetActionTriggered("ISA_FC_LaserOn");
+		if (stopMarking || designator.m_iMode != ISA_FC_EDesignator.MARK)
+			m_bISA_FC_Marking = false;
+		else if (startLaser && !m_bISA_FC_Marking)
+		{
+			m_bISA_FC_Marking = true;
+			m_fISA_FC_LaseWait = 0;
+		}
+		else if (pressed && !startLaser)
 		{
 			m_bISA_FC_Marking = !m_bISA_FC_Marking;
 			m_fISA_FC_LaseWait = 0;
 		}
-		if (designator.m_iMode != ISA_FC_EDesignator.MARK)
-			m_bISA_FC_Marking = false;
-		bool once = pressed && designator.m_iMode == ISA_FC_EDesignator.RANGE;
+		bool once = (pressed || startLaser) && designator.m_iMode == ISA_FC_EDesignator.RANGE;
 		if (once || m_bISA_FC_Marking && m_fISA_FC_LaseWait <= 0)
 		{
 			vector point;
@@ -292,7 +328,7 @@ modded class SCR_PlayerController
 			{
 				m_fISA_FC_LaseWait = 0.2;
 				if (m_fISA_FC_Range >= 0)
-					ISA_FC_Lase(point, designator.m_iCode);
+					ISA_FC_SendLaserSpot(point, designator.m_iCode);
 			}
 		}
 

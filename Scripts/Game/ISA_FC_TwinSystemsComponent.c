@@ -6,7 +6,7 @@ class ISA_FC_TwinSystemsComponentClass : ScriptComponentClass
 
 class ISA_FC_TwinSystemsComponent : ScriptComponent
 {
-	ref ISA_FC_TwinSystems m_Systems = new ISA_FC_TwinSystems();
+	ref ISA_FC_TwinSystems m_Systems = new ISA_FC_TwinSystems(ISA_VC_Power.OFF);
 
 	void Send(bool server, RplId aircraft)
 	{

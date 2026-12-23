@@ -1,3 +1,23 @@
+class ISA_FC_CameraMouse
+{
+	static const float DEGREES_PER_COUNT = 2.2;
+
+	static vector Delta(InputManager input)
+	{
+		float yaw = input.GetActionValue("ISA_FC_LookRight") - input.GetActionValue("ISA_FC_LookLeft");
+		float pitch = input.GetActionValue("ISA_FC_LookUp") - input.GetActionValue("ISA_FC_LookDown");
+		return Vector(yaw, pitch, 0);
+	}
+
+	static float Sensitivity(BaseContainer settings)
+	{
+		float sensitivity = 1;
+		if (settings)
+			settings.Get("m_fMouseSensitivity", sensitivity);
+		return sensitivity;
+	}
+}
+
 //! In the seat of an aircraft the head turns all the way round, to read what is behind. In the first person with the
 //! mouse the view is turned here and nowhere else: the game's own head is held looking ahead, since a head turning
 //! under the camera drags it about and the switches cannot be aimed at. With a gamepad the game's own look stays.
@@ -7,7 +27,6 @@ modded class CharacterCamera1stPersonVehicle
 	protected static const float ISA_LEAN_FROM = 10;     // [deg] of turn where the head starts to come aside
 	protected static const float ISA_LEAN_FULL = 110;    // [deg] and where it is all the way over
 	protected static const float ISA_NOD = 0.11;         // [m] and forward over the lap when looking down
-	protected static const float ISA_PER_COUNT = 2.2;    // [deg] for one count of the mouse, at the game's sensitivity 1
 	protected static const float ISA_SHIFT_PER_COUNT = 0.004; // [m] head movement per mouse count
 	protected static const float ISA_SHIFT_UP = 0.12;    // [m] maximum up or down head movement
 	protected static const float ISA_ZOOM_STEP = 1.15;   // zoom factor per wheel notch
@@ -57,6 +76,8 @@ modded class CharacterCamera1stPersonVehicle
 		bool ours = plane && input.IsUsingMouseAndKeyboard();
 		if (observer && plane.GetData().m_Cockpit.m_vObserverEye == vector.Zero)
 			ours = false;
+
+		bool away = !ours || ISA_FC_CockpitMenu.CursorOut() || ISA_FC_PilotController.s_bSlewing || ISA_FC_InputGuard.IsBlocked();
 		// before the game works out where its head and camera are
 		if (ours)
 			m_Input.SetLookAtAngles(vector.Zero);
@@ -81,20 +102,16 @@ modded class CharacterCamera1stPersonVehicle
 			return;
 		}
 
-		bool away = ISA_FC_CockpitMenu.CursorOut() || ISA_FC_PilotController.s_bSlewing || ISA_FC_SeatInput.MenuBlocks();
 		if (!away)
 		{
-			float step = ISA_PER_COUNT * IsaSensitivity();
-			float across = input.GetActionValue("ISA_FC_LookRight") - input.GetActionValue("ISA_FC_LookLeft");
-			float up = input.GetActionValue("ISA_FC_LookUp") - input.GetActionValue("ISA_FC_LookDown");
+			vector mouse = ISA_FC_CameraMouse.Delta(input);
 			if (input.GetActionValue("ISA_FC_HeadMove") > 0.5)
 			{
 				// While the view control is held, the mouse shifts the head vertically and the wheel zooms.
 				// The zoom persists on release. The view reset input resets both adjustments.
 				float move = ISA_SHIFT_PER_COUNT * IsaSensitivity();
-				input.ActivateContext("ISA_FC_CursorContext");    // where the wheel is read
-				// a step for each notch, whatever the size of the value: the wheel's is read only for its sign
-				float turned = input.GetActionValue("ISA_FC_Wheel");
+				// HeadMove supplies the modifier. The cockpit knob action requires its own key.
+				float turned = input.GetActionValue("MouseWheel");
 				float now = ISA_FC_Sensor.Now();
 				if (turned != 0 && now - m_fIsaWheelAt > 0.04)
 				{
@@ -104,12 +121,13 @@ modded class CharacterCamera1stPersonVehicle
 						notch = 1 / ISA_ZOOM_STEP;
 					m_fIsaZoom = Math.Clamp(m_fIsaZoom * notch, 1, ISA_ZOOM_MOST);
 				}
-				m_vIsaShift = Vector(0, Math.Clamp(m_vIsaShift[1] + up * move, -ISA_SHIFT_UP, ISA_SHIFT_UP), 0);
+				m_vIsaShift = Vector(0, Math.Clamp(m_vIsaShift[1] + mouse[1] * move, -ISA_SHIFT_UP, ISA_SHIFT_UP), 0);
 			}
 			else
 			{
-				m_fIsaYaw = Math.Clamp(m_fIsaYaw + across * step, -180, 180);
-				m_fIsaPitch = Math.Clamp(m_fIsaPitch + up * step, -89, 89);
+				float step = ISA_FC_CameraMouse.DEGREES_PER_COUNT * IsaSensitivity();
+				m_fIsaYaw = Math.Clamp(m_fIsaYaw + mouse[0] * step, -180, 180);
+				m_fIsaPitch = Math.Clamp(m_fIsaPitch + mouse[1] * step, -89, 89);
 			}
 			if (input.GetActionTriggered("ISA_FC_HeadReset"))
 			{
@@ -188,6 +206,25 @@ modded class CharacterCamera1stPersonVehicle
 		return Vector(vector.Dot(way, m_aIsaSeat[0]), vector.Dot(way, m_aIsaSeat[1]), vector.Dot(way, m_aIsaSeat[2]));
 	}
 
+	IEntity IsaHudCameraInAircraft(vector cameraInCharacter[4], out vector cameraInAircraft[4])
+	{
+		if (m_bCameraTransition || !m_OwnerCharacter || !m_OwnerVehicle || m_OwnerVehicle != ISA_FC_PilotController.s_EyeIn)
+			return null;
+		if (m_OwnerCharacter.GetParent() == m_OwnerVehicle)
+		{
+			vector seat[4];
+			m_OwnerCharacter.GetLocalTransform(seat);
+			Math3D.MatrixMultiply4(seat, cameraInCharacter, cameraInAircraft);
+		}
+		else
+		{
+			if (!m_bIsaSeat)
+				return null;
+			Math3D.MatrixMultiply4(m_aIsaSeat, cameraInCharacter, cameraInAircraft);
+		}
+		return m_OwnerVehicle;
+	}
+
 	//! Where the eye is in the aircraft, for those who draw on the screen over it
 	protected void IsaTell(ISA_FC_AircraftComponent plane, bool own, vector eye)
 	{
@@ -205,14 +242,11 @@ modded class CharacterCamera1stPersonVehicle
 	//! The mouse sensitivity of the game's settings, and slower when zoomed in by as much as the settings ask
 	protected float IsaSensitivity()
 	{
-		float sensitivity = 1;
-		float curve = 1;
 		BaseContainer settings = GetGame().GetGameUserSettings().GetModule("SCR_AimSensitivitySettings");
+		float sensitivity = ISA_FC_CameraMouse.Sensitivity(settings);
+		float curve = 1;
 		if (settings)
-		{
-			settings.Get("m_fMouseSensitivity", sensitivity);
 			settings.Get("m_fFOVInputCurveMouse", curve);
-		}
 		CameraBase camera = GetGame().GetCameraManager().CurrentCamera();
 		if (!camera)
 			return sensitivity;
@@ -223,9 +257,68 @@ modded class CharacterCamera1stPersonVehicle
 		return sensitivity;
 	}
 }
+
+class ISA_FC_HudCameraSample
+{
+	IEntity m_Aircraft;
+	vector m_aLocal[4];
+	vector m_aWorld[4];
+
+	//! Accept the local eye and axes only when they belong to the camera pose used by the projector.
+	bool Read(IEntity aircraft, vector view[4], out vector localView[4])
+	{
+		if (aircraft != m_Aircraft || vector.DistanceSq(view[3], m_aWorld[3]) > 0.0001)
+			return false;
+		for (int i = 0; i < 3; i++)
+		{
+			if (vector.DistanceSq(view[i], m_aWorld[i]) > 0.000001)
+				return false;
+		}
+		for (int i = 0; i < 4; i++)
+			localView[i] = m_aLocal[i];
+		return true;
+	}
+}
+
+modded class SCR_CharacterCameraHandlerComponent
+{
+	protected ref ISA_FC_HudCameraSample m_IsaHudCurrent = new ISA_FC_HudCameraSample();
+	protected ref ISA_FC_HudCameraSample m_IsaHudPrevious = new ISA_FC_HudCameraSample();
+
+	override void OnAfterCameraUpdate(float pDt, bool pIsKeyframe, inout vector transformMS[4], inout vector transformWS[4])
+	{
+		super.OnAfterCameraUpdate(pDt, pIsKeyframe, transformMS, transformWS);
+		CharacterCamera1stPersonVehicle camera = CharacterCamera1stPersonVehicle.Cast(GetCurrentCamera());
+		if (!camera)
+		{
+			m_IsaHudCurrent.m_Aircraft = null;
+			m_IsaHudPrevious.m_Aircraft = null;
+			return;
+		}
+		// Post-frame can see either camera update, depending on when the world publishes the new pose.
+		ISA_FC_HudCameraSample previous = m_IsaHudPrevious;
+		m_IsaHudPrevious = m_IsaHudCurrent;
+		m_IsaHudCurrent = previous;
+		m_IsaHudCurrent.m_Aircraft = camera.IsaHudCameraInAircraft(transformMS, m_IsaHudCurrent.m_aLocal);
+		if (!m_IsaHudCurrent.m_Aircraft)
+			return;
+		for (int i = 0; i < 4; i++)
+			m_IsaHudCurrent.m_aWorld[i] = transformWS[i];
+	}
+
+	bool IsaHudCameraView(IEntity aircraft, vector view[4], out vector localView[4])
+	{
+		return m_IsaHudCurrent.Read(aircraft, view, localView) || m_IsaHudPrevious.Read(aircraft, view, localView);
+	}
+}
+
 //! The aircraft's attitude carries the chase camera and its local freelook orbit.
 modded class CharacterCamera3rdPersonVehicle
 {
+	protected bool m_bIsaAircraftView;
+	protected bool m_bIsaOrbitHeld;
+	protected bool m_bIsaOrbitReleased;
+	protected vector m_vIsaOrbitAngles;
 	protected float m_fIsaChaseRollFollow;
 	protected bool m_bIsaChaseRollReady;
 	protected vector m_vIsaChaseForward;
@@ -234,6 +327,9 @@ modded class CharacterCamera3rdPersonVehicle
 	override void InitCameraData()
 	{
 		super.InitCameraData();
+		m_bIsaAircraftView = false;
+		m_bIsaOrbitHeld = false;
+		m_bIsaOrbitReleased = false;
 		m_bIsaChaseRollReady = false;
 		m_fIsaChaseRollFollow = 0;
 		if (!m_OwnerVehicle || CharacterCamera3rdPersonTurret.Cast(this))
@@ -243,6 +339,7 @@ modded class CharacterCamera3rdPersonVehicle
 		if (!plane || !plane.GetData())
 			return;
 
+		m_bIsaAircraftView = true;
 		m_fIsaChaseRollFollow = Math.Clamp(plane.GetData().m_fChaseRollFollow, 0, 1);
 		if (m_fIsaChaseRollFollow > 0)
 			m_bUseNoParent = false;
@@ -263,6 +360,8 @@ modded class CharacterCamera3rdPersonVehicle
 
 	override void OnUpdate(float pDt, out ScriptedCameraItemResult pOutResult)
 	{
+		if (m_bIsaAircraftView)
+			IsaUpdateOrbit();
 		super.OnUpdate(pDt, pOutResult);
 		if (m_fIsaChaseRollFollow <= 0 || !m_OwnerVehicle || !m_OwnerCharacter)
 			return;
@@ -285,7 +384,7 @@ modded class CharacterCamera3rdPersonVehicle
 		offset = offset - Vector(0, nativeHeight, 0);
 		pOutResult.m_CameraTM[3] = pOutResult.m_CameraTM[3] + offset;
 
-		// Reuse native freelook and angular lag, with the camera elevation and focus in aircraft space.
+		// Reuse the orbit angles and native angular lag, with elevation and focus in aircraft space.
 		CalculateLookAngles(vector.Zero, vector.Zero, pOutResult);
 		float tilt = m_fAngleThirdPerson;
 		if (focus > 0)
@@ -306,6 +405,53 @@ modded class CharacterCamera3rdPersonVehicle
 			vector axis = pOutResult.m_CameraTM[i].Multiply3(aircraft);
 			pOutResult.m_CameraTM[i] = axis.InvMultiply3(seat);
 		}
+	}
+
+	protected void IsaUpdateOrbit()
+	{
+		InputManager input = GetGame().GetInputManager();
+		bool look = input.GetActionValue("Freelook") > 0.5 || input.GetActionValue("ISA_FC_HeadMove") > 0.5;
+		bool held = input.IsUsingMouseAndKeyboard() && look
+			&& !ISA_FC_CockpitMenu.CursorOut() && !ISA_FC_PilotController.s_bSlewing && !ISA_FC_InputGuard.IsBlocked();
+		m_bIsaOrbitReleased = m_bIsaOrbitHeld && !held;
+		if (m_bIsaOrbitReleased)
+			m_Input.SetLookAtAngles(vector.Zero);
+		if (held)
+		{
+			if (!m_bIsaOrbitHeld)
+				m_vIsaOrbitAngles = Vector(m_fLeftRightAngle, m_fUpDownAngleCurrent, 0);
+			if (!input.IsContextActive("ISA_FC_FlightContext") && !input.IsContextActive("ISA_FC_ObserverContext"))
+				input.ActivateContext("ISA_FC_FreelookMouseContext");
+			vector mouse = ISA_FC_CameraMouse.Delta(input);
+			BaseContainer settings = GetGame().GetGameUserSettings().GetModule("SCR_AimSensitivitySettings");
+			float step = ISA_FC_CameraMouse.DEGREES_PER_COUNT * ISA_FC_CameraMouse.Sensitivity(settings);
+			if (mouse[0] != 0)
+				m_vIsaOrbitAngles[0] = SCR_Math.FixAngle(m_vIsaOrbitAngles[0] + mouse[0] * step, 180);
+			if (mouse[1] != 0)
+				m_vIsaOrbitAngles[1] = Math.Clamp(m_vIsaOrbitAngles[1] + mouse[1] * step, CONST_UD_MIN, CONST_UD_MAX);
+		}
+		m_bIsaOrbitHeld = held;
+	}
+
+	override float UpdateUDAngle(out float pAngle, float pMin, float pMax, float pDt)
+	{
+		if (m_bIsaAircraftView && (m_bIsaOrbitHeld || m_bIsaOrbitReleased))
+		{
+			pAngle = 0;
+			if (m_bIsaOrbitHeld)
+				pAngle = Math.Clamp(m_vIsaOrbitAngles[1], pMin, pMax);
+			return pAngle;
+		}
+		return super.UpdateUDAngle(pAngle, pMin, pMax, pDt);
+	}
+
+	override float UpdateLRAngle(float pAngle, float pMin, float pMax, float pDt)
+	{
+		if (m_bIsaAircraftView && m_bIsaOrbitHeld)
+			return m_vIsaOrbitAngles[0];
+		if (m_bIsaAircraftView && m_bIsaOrbitReleased)
+			return 0;
+		return super.UpdateLRAngle(pAngle, pMin, pMax, pDt);
 	}
 
 	protected void IsaSmoothChaseRoll(float dt, inout vector aircraft[4])

@@ -273,6 +273,7 @@ class ISA_FC_Audio
 		float air = 0;
 		float buffet = 0;
 		float roll = 0;
+		float rollingSpeed = state.RollingSpeed();
 		float ias = state.m_fIndicated;
 		if (seated)
 		{
@@ -281,11 +282,11 @@ class ISA_FC_Audio
 			air += 0.55 * state.m_fCanopy * ISA_FC_Math.Share(ias, 5, 100);
 			buffet = Buffet(state, inputs);
 			if (state.m_bOnGround)
-				roll = Math.Pow(ISA_FC_Math.Share(state.m_fSpeed, 0.5, 60), 0.7);
+				roll = Math.Pow(ISA_FC_Math.Share(rollingSpeed, 0.5, 60), 0.7);
 		}
 		Loop(ISA_FC_ELoop.AIR, air, 0.8 + 0.45 * ISA_FC_Math.Share(ias, 0, 320), dt);
 		Loop(ISA_FC_ELoop.BUFFET, buffet, 1, dt);
-		Loop(ISA_FC_ELoop.ROLL, roll, 0.7 + 0.6 * ISA_FC_Math.Share(state.m_fSpeed, 0, 80), dt);
+		Loop(ISA_FC_ELoop.ROLL, roll, 0.7 + 0.6 * ISA_FC_Math.Share(rollingSpeed, 0, 80), dt);
 
 		// the tones in the helmet
 		for (int tone = ISA_FC_ELoop.GROWL; tone < ISA_FC_JetSoundComponent.LOOPS; tone++)

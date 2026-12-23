@@ -453,20 +453,20 @@ class ISA_FC_DisplayStation
 		}
 	}
 
-	void ToggleDisplays(ISA_FC_Switches keys)
+	protected void SetDisplays(ISA_FC_Switches keys, bool enabled)
 	{
 		if (m_bRear && keys.Find("FC_REPEATER") >= 0)
 		{
-			Worked("FC_REPEATER", 0, ISA_FC_Sensor.Now());
+			ISA_FC_Display repeater = Screen(2);
+			if (repeater)
+			{
+				repeater.m_bEnabled = enabled;
+				repeater.Power(m_bBus);
+			}
 			return;
 		}
-		bool enabled = false;
-		foreach (ISA_FC_Display d : m_aDisplays)
-			if (d.m_bEnabled) enabled = true;
-		int setting = 1;
-		if (enabled && m_bLocalMfd) setting = 0;
-		SetDisplaySwitch(keys, "MFD", setting);
-		if (setting == 1)
+		SetDisplaySwitch(keys, "MFD", enabled);
+		if (enabled)
 			for (int i = 1; i <= m_aDisplays.Count(); i++)
 				SetDisplaySwitch(keys, "FC_D" + i.ToString() + "_ON", 1);
 	}
@@ -480,30 +480,37 @@ class ISA_FC_DisplayStation
 		}
 	}
 
-	void PageKeys(int arrows)
+	//! Returns true while the digital cursor inputs belong to the display pages.
+	bool PageKeys(int arrows)
 	{
 		int pressed = arrows & ~m_iArrowKeys;
 		m_iArrowKeys = arrows;
-		if (m_Scope || !m_bBus || !pressed) return;
-		if (m_aDisplays.Count() == 2)
+		bool twoDisplays = m_aDisplays.Count() == 2;
+		if (m_Scope || !m_bBus || (twoDisplays && !m_bRear))
+			return false;
+		if (twoDisplays)
 		{
-			if (m_bRear && (pressed & 4)) m_bFlightData = !m_bFlightData;
-			if (m_bRear && (pressed & 8)) m_bCompact = !m_bCompact;
-			return;
+			if (pressed & 4) m_bFlightData = !m_bFlightData;
+			if (pressed & 8) m_bCompact = !m_bCompact;
 		}
-		for (int i = 0; i < m_aDisplays.Count(); i++)
-			if ((pressed & (1 << i)) && m_aDisplays[i].m_bPowered) m_aDisplays[i].Next();
+		else if (pressed)
+		{
+			for (int i = 0; i < m_aDisplays.Count(); i++)
+				if ((pressed & (1 << i)) && m_aDisplays[i].m_bPowered) m_aDisplays[i].Next();
+		}
+		return true;
 	}
 
-	void TwinKeys(InputManager input, ISA_FC_Switches keys, ISA_FC_AircraftComponent plane, float dt, ISA_FC_Radar fireControl = null)
+	bool TwinKeys(InputManager input, ISA_FC_Switches keys, ISA_FC_AircraftComponent plane, float dt, ISA_FC_Radar fireControl = null)
 	{
-		input.ActivateContext("ISA_FC_TwinPanelContext");
-		if (input.GetActionTriggered("ISA_FC_DisplayPower")) ToggleDisplays(keys);
+		input.ActivateContext("ISA_FC_TwinDisplayContext");
+		if (input.GetActionTriggered("ISA_FC_DisplayPowerOff")) SetDisplays(keys, false);
+		else if (input.GetActionTriggered("ISA_FC_DisplayPowerOn")) SetDisplays(keys, true);
 		if (input.GetActionTriggered("ISA_FC_DisplayDim")) DimDisplays(keys, -1);
 		if (input.GetActionTriggered("ISA_FC_DisplayBright")) DimDisplays(keys, 1);
-		if (!m_bBus || !m_bLocalMfd || !Screen(2) || !Screen(2).m_bPowered)
+		if (input.GetActionTriggered("ISA_FC_AirScopeHide") || !m_bBus || !m_bLocalMfd || !Screen(2) || !Screen(2).m_bPowered)
 			m_Scope = null;
-		else if (input.GetActionTriggered("ISA_FC_AirScope"))
+		else if (!m_Scope && input.GetActionTriggered("ISA_FC_AirScopeShow"))
 		{
 			ISA_FC_RadarData profile;
 			if (plane.GetData().m_Combat) profile = plane.GetData().m_Combat.m_Radar;
@@ -514,10 +521,8 @@ class ISA_FC_DisplayStation
 		if (input.GetActionValue("ISA_FC_CursorRight") > 0.5) arrows |= 2;
 		if (input.GetActionValue("ISA_FC_CursorDown") > 0.5) arrows |= 4;
 		if (input.GetActionValue("ISA_FC_CursorUp") > 0.5) arrows |= 8;
-		PageKeys(arrows);
-		if (!m_Scope) return;
-
-		if (fireControl) return;
+		bool pageKeys = PageKeys(arrows);
+		if (fireControl || !m_Scope) return pageKeys;
 		if (input.GetActionTriggered("ISA_FC_ScopeUp")) m_Scope.StepScale(1);
 		if (input.GetActionTriggered("ISA_FC_ScopeDown")) m_Scope.StepScale(-1);
 
@@ -543,6 +548,7 @@ class ISA_FC_DisplayStation
 		bool step = input.GetActionValue("ISA_FC_TargetStep") > 0.5;
 		if (step && !m_bStepHeld) m_Scope.Step();
 		m_bStepHeld = step;
+		return pageKeys;
 	}
 
 	void Restore(array<ref ISA_FC_SwitchData> controls, array<int> values)

@@ -182,9 +182,12 @@ class ISA_FC_Avionics
 
 	// autopilot
 	bool m_bPilotEngaged;
+	float m_fApOffAt = -10;
 	protected int m_iPitchAp = 1;           // the pitch mode the AP_ buttons set, where there is no PITCH_AP switch
 	protected int m_iPitchWas = 1;
 	protected int m_iRollWas = 1;
+	protected float m_fApGraceLeft;
+	protected vector m_vApOverrideElapsed;
 	protected float m_fHoldAltitude;
 	protected float m_fHoldPitch;
 	protected float m_fHoldBank;
@@ -212,6 +215,7 @@ class ISA_FC_Avionics
 			m_bMfdPower = false;
 			m_bDedPower = false;
 			m_bRadarAlt = false;
+			m_iHmcs = 0;
 			m_iCmds = CMDS_OFF;
 			SetKeyboardAlignment(false);
 		}
@@ -253,7 +257,7 @@ class ISA_FC_Avionics
 	{
 		int was = m_iInsKnob;
 		m_iInsKnob = knob;
-		bool still = state.m_bOnGround && state.m_vVelocity.LengthSq() < 0.25;
+		bool still = state.m_bOnGround && state.DeckRelativeVelocity().LengthSq() < 0.25;
 		bool aligning = knob == 1 || knob == 2;
 		if (knob == 0 || !m_bBattery)
 		{
@@ -421,9 +425,9 @@ class ISA_FC_Avionics
 		if (state.m_Twin && Read(switches, "FC_HUD_BRT", 10) == 0)
 			m_bHudPower = false;
 		m_bMfdPower = m_bMain && Read(switches, "MFD", 1) > 0;
-		m_iHmcs = Read(switches, "SYMBOLOGY", 3);
-		if (!m_bMain)
-			m_iHmcs = 0;
+		m_iHmcs = 0;
+		if (m_bMain && plane.GetData().m_bHelmetSight)
+			m_iHmcs = Read(switches, "SYMBOLOGY", 3);
 		m_bEcmToggle = plane.GetData().m_bEcmToggle;
 		Ecm(switches, dt, keyboard);
 		m_bDedPower = m_bMain && Read(switches, "UFC", 1) > 0;
@@ -613,7 +617,7 @@ class ISA_FC_Avionics
 		ISA_FC_State state = plane.GetState();
 		array<string> now = {};
 		bool running = state.m_eEngine == ISA_FC_EEngineState.RUNNING;
-		float knots = state.m_vVelocity.Length() * 1.94384;
+		float knots = state.DeckRelativeVelocity().Length() * 1.94384;
 
 		m_bFlcsWarn = switches && Read(switches, "LE_FLAPS", 0) == 1;
 		if (m_bFlcsWarn)
@@ -692,14 +696,7 @@ class ISA_FC_Avionics
 			m_iStandbyTrim = state - 20;
 		// autopilot push buttons, for cockpits that have them in place of the F-16's PITCH switch
 		if (id == "AP_OFF")
-		{
-			SetPitchAp(switches, 1);
-			if (switches && switches.Find("FC_CRANK") >= 0)
-			{
-				switches.Follow("AP_ATT", 0);
-				switches.Follow("AP_ALT", 0);
-			}
-		}
+			DisengageAutopilot(switches);
 		else if ((id == "AP_ATT" || id == "AP_ALT") && switches && switches.Find("FC_CRANK") >= 0)
 		{
 			// The ALT selector alone never engages the Tomcat's AFCS.
@@ -762,7 +759,7 @@ class ISA_FC_Avionics
 		else if (id == "BIT" && state == 1)
 		{
 			ISA_FC_State flight = plane.GetState();
-			if (flight.m_bOnGround && flight.m_vVelocity.Length() < 14)
+			if (flight.m_bOnGround && flight.DeckRelativeVelocity().Length() < 14)
 			{
 				m_fBitLeft = 45;
 				m_fBitClock = 0;
@@ -841,7 +838,7 @@ class ISA_FC_Avionics
 		{
 			m_fBitLeft -= dt;
 			m_fBitClock += dt;
-			if (!state.m_bOnGround || state.m_vVelocity.Length() > 14 || switches.State("BIT", 0) == 0)
+			if (!state.m_bOnGround || state.DeckRelativeVelocity().Length() > 14 || switches.State("BIT", 0) == 0)
 				m_fBitLeft = 0;
 			else
 			{
@@ -884,10 +881,52 @@ class ISA_FC_Avionics
 			switches.Follow("PITCH_AP", mode);
 	}
 
+	void DisengageAutopilot(ISA_FC_Switches switches)
+	{
+		if (PitchAp(switches) != 1)
+			m_fApOffAt = ISA_FC_Sensor.Now();
+		SetPitchAp(switches, 1);
+		if (switches)
+		{
+			switches.Follow("AP_ATT", 0);
+			switches.Follow("AP_ALT", 0);
+		}
+		m_bPilotEngaged = false;
+		m_iPitchWas = 1;
+		m_vApOverrideElapsed = vector.Zero;
+	}
+
+	protected bool ManualApOverride(ISA_FC_ControlData control, vector manual, float dt)
+	{
+		if (m_iPitchWas == 1)
+		{
+			m_fApGraceLeft = Math.Max(0, control.m_fApOverrideGrace);
+			m_vApOverrideElapsed = vector.Zero;
+		}
+		float activeTime = dt - m_fApGraceLeft;
+		m_fApGraceLeft = Math.Max(0, -activeTime);
+		if (activeTime <= 0)
+			return false;
+		vector thresholds = control.m_vApOverrideThreshold;
+		for (int axis = 0; axis < 3; axis++)
+		{
+			if (Math.AbsFloat(manual[axis]) <= Math.Clamp(thresholds[axis], 0, 1))
+			{
+				m_vApOverrideElapsed[axis] = 0;
+				continue;
+			}
+			m_vApOverrideElapsed[axis] = m_vApOverrideElapsed[axis] + activeTime;
+			if (m_vApOverrideElapsed[axis] >= control.m_fApOverrideHold)
+				return true;
+		}
+		return false;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	//! PITCH: altitude or attitude hold; ROLL: heading bug, attitude or steerpoint. Within +3 / -1 g, 20 degrees a
-	//! second and 30 degrees of bank. A hand on the stick flies, and what it leaves is held
-	void Autopilot(ISA_FC_Switches switches, ISA_FC_State state, ISA_FC_Inputs inputs, ISA_FC_AircraftData data)
+	//! second and 30 degrees of bank. A hand on the stick flies, and sustained manual input disengages the autopilot.
+	void Autopilot(ISA_FC_Switches switches, ISA_FC_State state, ISA_FC_Inputs inputs, ISA_FC_AircraftData data,
+		vector manual, float dt)
 	{
 		m_bPilotEngaged = false;
 		// The Tomcat uses a separate AFCS even though its flight controls are mechanical.
@@ -908,13 +947,10 @@ class ISA_FC_Avionics
 			|| inputs.m_bGearDown || switches.State("AP_DISC", 0) == 1 || switches.State("AIR_REFUEL", 0) == 1
 			|| switches.State("OVRD", 0) == 1 || switches.State("ALT_FLAPS", 0) == 1 && state.m_fIndicated < 205
 			|| state.m_fIndicated < 60;
-		if (lets)
+		if (lets || ManualApOverride(data.m_Control, manual, dt))
 		{
 			// the solenoid lets the switch spring back
-			SetPitchAp(switches, 1);
-			switches.Follow("AP_ATT", 0);
-			switches.Follow("AP_ALT", 0);
-			m_iPitchWas = 1;
+			DisengageAutopilot(switches);
 			return;
 		}
 

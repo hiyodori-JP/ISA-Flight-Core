@@ -257,15 +257,10 @@ StringTable {
    Target_en_us "Rb 99 (AIM-120 AMRAAM)"
    Target_ja_jp "Rb 99 (AIM-120 AMRAAM)"
   }
-  CustomStringTableItem "{2DB1BE3471F759DB}" {
-   Id "ISA_FC_Input_AirScope"
-   Target_en_us "Toggle radar display (twin-engine aircraft)"
-   Target_ja_jp "レーダー画面の切替（双発機）"
-  }
   CustomStringTableItem "{6549522639B25276}" {
    Id "ISA_FC_Input_Airbrake"
-   Target_en_us "Airbrake"
-   Target_ja_jp "エアブレーキ"
+   Target_en_us "Airbrake (while moving)"
+   Target_ja_jp "エアブレーキ（移動中）"
   }
   CustomStringTableItem "{45770D261DE8594F}" {
    Id "ISA_FC_Input_AntennaDown"
@@ -279,13 +274,13 @@ StringTable {
   }
   CustomStringTableItem "{5A0DADBDFDB0513E}" {
    Id "ISA_FC_Input_ApAltitude"
-   Target_en_us "Autopilot altitude hold"
-   Target_ja_jp "自動操縦・高度保持"
+   Target_en_us "Autopilot altitude hold (F-14B / F-15E)"
+   Target_ja_jp "自動操縦・高度保持（F-14B／F-15E）"
   }
   CustomStringTableItem "{FC57DF1B59C75069}" {
    Id "ISA_FC_Input_ApAttitude"
-   Target_en_us "Autopilot attitude hold"
-   Target_ja_jp "自動操縦・姿勢保持"
+   Target_en_us "Autopilot attitude hold (F-14B / F-15E)"
+   Target_ja_jp "自動操縦・姿勢保持（F-14B／F-15E）"
   }
   CustomStringTableItem "{3DE466F9EDCC5795}" {
    Id "ISA_FC_Input_ApBank"
@@ -327,11 +322,6 @@ StringTable {
    Target_en_us "Radar scan bars"
    Target_ja_jp "レーダーバー数"
   }
-  CustomStringTableItem "{118BC139288D504C}" {
-   Id "ISA_FC_Input_Beacon"
-   Target_en_us "Anti-collision light"
-   Target_ja_jp "衝突防止灯"
-  }
   CustomStringTableItem "{0F77CF7CFD3A551C}" {
    Id "ISA_FC_Input_Brake"
    Target_en_us "Wheel brakes"
@@ -362,11 +352,6 @@ StringTable {
    Target_en_us "Right wheel brake axis"
    Target_ja_jp "右車輪ブレーキ軸"
   }
-  CustomStringTableItem "{D19404215B5B5FDD}" {
-   Id "ISA_FC_Input_Canopy"
-   Target_en_us "Canopy"
-   Target_ja_jp "キャノピー"
-  }
   CustomStringTableItem "{46E998CB17AA5013}" {
    Id "ISA_FC_Input_CatapultLaunch"
    Target_en_us "Request / cancel catapult crew"
@@ -374,18 +359,13 @@ StringTable {
   }
   CustomStringTableItem "{30E83BB0A66054B1}" {
    Id "ISA_FC_Input_CautionAck"
-   Target_en_us "Acknowledge master caution"
-   Target_ja_jp "主警告灯の確認"
+   Target_en_us "Acknowledge master caution (F-15E)"
+   Target_ja_jp "主警告灯の確認（F-15E）"
   }
   CustomStringTableItem "{676521611E185989}" {
    Id "ISA_FC_Input_Click"
    Target_en_us "Operate cockpit control / mouse trigger"
-   Target_ja_jp "コックピット操作・マウストリガー"
-  }
-  CustomStringTableItem "{3C5D5181C776508E}" {
-   Id "ISA_FC_Input_Clock"
-   Target_en_us "Chronograph (occupied seat)"
-   Target_ja_jp "クロノグラフ（搭乗席）"
+   Target_ja_jp "コックピット操作／引き金（マウス）"
   }
   CustomStringTableItem "{0E9F45119B835FFD}" {
    Id "ISA_FC_Input_CmsAft"
@@ -419,8 +399,8 @@ StringTable {
   }
   CustomStringTableItem "{B2232D60B19155A0}" {
    Id "ISA_FC_Input_Cursor"
-   Target_en_us "Toggle cockpit cursor"
-   Target_ja_jp "操縦席カーソルの切替"
+   Target_en_us "Toggle cockpit cursor (mouse)"
+   Target_ja_jp "操縦席カーソルの切替（マウス）"
   }
   CustomStringTableItem "{C4071F82B25C576C}" {
    Id "ISA_FC_Input_CursorAxisX"
@@ -454,8 +434,8 @@ StringTable {
   }
   CustomStringTableItem "{2A8FF0E6FF5C51E0}" {
    Id "ISA_FC_Input_Decoys"
-   Target_en_us "Chaff / flares"
-   Target_ja_jp "チャフ・フレア"
+   Target_en_us "Dispense chaff / flares (keyboard / flight stick)"
+   Target_ja_jp "チャフ・フレア散布（キーボード・HOTAS）"
   }
   CustomStringTableItem "{F3F1269CD13E533C}" {
    Id "ISA_FC_Input_Designate"
@@ -464,18 +444,13 @@ StringTable {
   }
   CustomStringTableItem "{FD9BCD92CEAC5D51}" {
    Id "ISA_FC_Input_DisplayBright"
-   Target_en_us "Increase display brightness (twin-engine aircraft)"
-   Target_ja_jp "表示器を明るくする（双発機）"
+   Target_en_us "Increase display brightness (F-14B / F-15E)"
+   Target_ja_jp "表示器を明るくする（F-14B／F-15E）"
   }
   CustomStringTableItem "{25AB380C7C645E80}" {
    Id "ISA_FC_Input_DisplayDim"
-   Target_en_us "Decrease display brightness (twin-engine aircraft)"
-   Target_ja_jp "表示器を暗くする（双発機）"
-  }
-  CustomStringTableItem "{1F26254D09A552BF}" {
-   Id "ISA_FC_Input_DisplayPower"
-   Target_en_us "Display power (twin-engine aircraft)"
-   Target_ja_jp "表示器の電源（双発機）"
+   Target_en_us "Decrease display brightness (F-14B / F-15E)"
+   Target_ja_jp "表示器を暗くする（F-14B／F-15E）"
   }
   CustomStringTableItem "{C3DBF880BE4A58D7}" {
    Id "ISA_FC_Input_Dogfight"
@@ -489,23 +464,23 @@ StringTable {
   }
   CustomStringTableItem "{375D159559375FFD}" {
    Id "ISA_FC_Input_Engine"
-   Target_en_us "Start / stop engines"
-   Target_ja_jp "エンジン始動／停止"
+   Target_en_us "Engine start / stop (F-16C: start only. Stop at idle with Idle/Cutoff) (gamepad)"
+   Target_ja_jp "エンジン始動／停止（F-16Cは始動専用、停止はアイドルでカットオフ）（ゲームパッド）"
   }
   CustomStringTableItem "{914880E638C3583C}" {
    Id "ISA_FC_Input_EngineLeft"
-   Target_en_us "Start or stop left engine (twin-engine aircraft)"
-   Target_ja_jp "左エンジン始動・停止（双発機）"
+   Target_en_us "Start or stop left engine (F-14B / F-15E)"
+   Target_ja_jp "左エンジン始動・停止（F-14B／F-15E）"
   }
   CustomStringTableItem "{FC5BF622ECB8570E}" {
    Id "ISA_FC_Input_EngineRight"
-   Target_en_us "Start or stop right engine (twin-engine aircraft)"
-   Target_ja_jp "右エンジン始動・停止（双発機）"
+   Target_en_us "Start or stop right engine (F-14B / F-15E)"
+   Target_ja_jp "右エンジン始動・停止（F-14B／F-15E）"
   }
   CustomStringTableItem "{D6714779A6FF5555}" {
    Id "ISA_FC_Input_Flaps"
-   Target_en_us "Flaps"
-   Target_ja_jp "フラップ"
+   Target_en_us "Flaps (gamepad)"
+   Target_ja_jp "フラップ（ゲームパッド）"
   }
   CustomStringTableItem "{5554775F565B52CE}" {
    Id "ISA_FC_Input_FuelFeedLeft"
@@ -519,18 +494,18 @@ StringTable {
   }
   CustomStringTableItem "{6DCC05745BDC5BFA}" {
    Id "ISA_FC_Input_Gear"
-   Target_en_us "Landing gear"
-   Target_ja_jp "降着装置（脚）"
+   Target_en_us "Landing gear (gamepad)"
+   Target_ja_jp "降着装置（脚）（ゲームパッド）"
   }
   CustomStringTableItem "{AFB0855C5D345C92}" {
    Id "ISA_FC_Input_GeneratorLeft"
-   Target_en_us "Left generator (twin-engine aircraft)"
-   Target_ja_jp "左発電機（双発機）"
+   Target_en_us "Left generator (F-14B / F-15E)"
+   Target_ja_jp "左発電機（F-14B／F-15E）"
   }
   CustomStringTableItem "{61DA6A5C27B25E3D}" {
    Id "ISA_FC_Input_GeneratorRight"
-   Target_en_us "Right generator (twin-engine aircraft)"
-   Target_ja_jp "右発電機（双発機）"
+   Target_en_us "Right generator (F-14B / F-15E)"
+   Target_ja_jp "右発電機（F-14B／F-15E）"
   }
   CustomStringTableItem "{492A181A6A335FAD}" {
    Id "ISA_FC_Input_HeadMove"
@@ -554,18 +529,13 @@ StringTable {
   }
   CustomStringTableItem "{1DF39B4EE9BC5FF7}" {
    Id "ISA_FC_Input_Hold"
-   Target_en_us "Hold cockpit switch (additional binding)"
-   Target_ja_jp "コックピット スイッチ長押し（追加入力）"
-  }
-  CustomStringTableItem "{7009852BF2355A1E}" {
-   Id "ISA_FC_Input_Hook"
-   Target_en_us "Arresting hook"
-   Target_ja_jp "着艦フック"
+   Target_en_us "Hold cockpit switch (F-16C)"
+   Target_ja_jp "コックピット スイッチ長押し（F-16C）"
   }
   CustomStringTableItem "{BD8C2E4491715AFE}" {
    Id "ISA_FC_Input_Hud"
-   Target_en_us "Toggle MFD / RWR overlays"
-   Target_ja_jp "MFD / RWR 補助表示の切替"
+   Target_en_us "Toggle MFD / RWR overlays (gamepad)"
+   Target_ja_jp "MFD / RWR 補助表示の切替（ゲームパッド）"
   }
   CustomStringTableItem "{BC6D9862638E5E90}" {
    Id "ISA_FC_Input_HudBrightnessDown"
@@ -579,13 +549,13 @@ StringTable {
   }
   CustomStringTableItem "{44A162B257B35B5D}" {
    Id "ISA_FC_Input_HudDayDown"
-   Target_en_us "HUD lighting towards night (DAY → AUTO → NIGHT)"
-   Target_ja_jp "HUD照明を夜側へ（DAY → AUTO → NIGHT）"
+   Target_en_us "HUD lighting towards night (DAY → AUTO → NIGHT) (F-15E / F-16C)"
+   Target_ja_jp "HUD照明を夜側へ（DAY → AUTO → NIGHT）（F-15E／F-16C）"
   }
   CustomStringTableItem "{345B1FB6C00B5E98}" {
    Id "ISA_FC_Input_HudDayUp"
-   Target_en_us "HUD lighting towards day (NIGHT → AUTO → DAY)"
-   Target_ja_jp "HUD照明を昼側へ（NIGHT → AUTO → DAY）"
+   Target_en_us "HUD lighting towards day (NIGHT → AUTO → DAY) (F-15E / F-16C)"
+   Target_ja_jp "HUD照明を昼側へ（NIGHT → AUTO → DAY）（F-15E／F-16C）"
   }
   CustomStringTableItem "{414BBA85E6925347}" {
    Id "ISA_FC_Input_HudOpacity"
@@ -594,8 +564,8 @@ StringTable {
   }
   CustomStringTableItem "{65594709955E5589}" {
    Id "ISA_FC_Input_IdleCutoff"
-   Target_en_us "Idle / cutoff"
-   Target_ja_jp "アイドル / カットオフ"
+   Target_en_us "Idle / cutoff (F-16C) (gamepad)"
+   Target_ja_jp "アイドル / カットオフ（F-16C）（ゲームパッド）"
   }
   CustomStringTableItem "{CB3172AC32D4557D}" {
    Id "ISA_FC_Input_IndexerLightDown"
@@ -614,33 +584,18 @@ StringTable {
   }
   CustomStringTableItem "{030F5D33660C5AB4}" {
    Id "ISA_FC_Input_KeypadBrightnessDown"
-   Target_en_us "Decrease UFC brightness"
-   Target_ja_jp "UFCの明るさ －"
+   Target_en_us "Decrease UFC brightness (F-15E)"
+   Target_ja_jp "UFCの明るさ －（F-15E）"
   }
   CustomStringTableItem "{B8CB655F5DD75477}" {
    Id "ISA_FC_Input_KeypadBrightnessUp"
-   Target_en_us "Increase UFC brightness"
-   Target_ja_jp "UFCの明るさ ＋"
+   Target_en_us "Increase UFC brightness (F-15E)"
+   Target_ja_jp "UFCの明るさ ＋（F-15E）"
   }
   CustomStringTableItem "{10F293D2B6C45B46}" {
    Id "ISA_FC_Input_LampTest"
    Target_en_us "Lamp test (F-16C)"
    Target_ja_jp "ランプテスト（F-16C）"
-  }
-  CustomStringTableItem "{02FD935883665DA9}" {
-   Id "ISA_FC_Input_LandingLightDown"
-   Target_en_us "Step taxi / landing light switch down (F-14B: OFF)"
-   Target_ja_jp "地上走行灯・着陸灯スイッチを一段下げる（F-14B：消灯）"
-  }
-  CustomStringTableItem "{A825FAFF80AC59F5}" {
-   Id "ISA_FC_Input_LandingLightUp"
-   Target_en_us "Step taxi / landing light switch up (F-14B: both ON)"
-   Target_ja_jp "地上走行灯・着陸灯スイッチを一段上げる（F-14B：両方点灯）"
-  }
-  CustomStringTableItem "{3CCBBCB20FBF51C3}" {
-   Id "ISA_FC_Input_Lase"
-   Target_en_us "Laser designation"
-   Target_ja_jp "レーザー照射"
   }
   CustomStringTableItem "{089CFED7F6AE5D71}" {
    Id "ISA_FC_Input_Leave"
@@ -649,23 +604,23 @@ StringTable {
   }
   CustomStringTableItem "{A18183CD04D356C8}" {
    Id "ISA_FC_Input_LimitLeftDown"
-   Target_en_us "Decrease left throttle limit"
-   Target_ja_jp "左スロットル上限 －"
+   Target_en_us "Decrease left throttle limit (F-15E)"
+   Target_ja_jp "左スロットル上限 －（F-15E）"
   }
   CustomStringTableItem "{71AA32EFB6645B48}" {
    Id "ISA_FC_Input_LimitLeftUp"
-   Target_en_us "Increase left throttle limit"
-   Target_ja_jp "左スロットル上限 ＋"
+   Target_en_us "Increase left throttle limit (F-15E)"
+   Target_ja_jp "左スロットル上限 ＋（F-15E）"
   }
   CustomStringTableItem "{96BF5DE801C659AF}" {
    Id "ISA_FC_Input_LimitRightDown"
-   Target_en_us "Decrease right throttle limit"
-   Target_ja_jp "右スロットル上限 －"
+   Target_en_us "Decrease right throttle limit (F-15E)"
+   Target_ja_jp "右スロットル上限 －（F-15E）"
   }
   CustomStringTableItem "{529255545F265B29}" {
    Id "ISA_FC_Input_LimitRightUp"
-   Target_en_us "Increase right throttle limit"
-   Target_ja_jp "右スロットル上限 ＋"
+   Target_en_us "Increase right throttle limit (F-15E)"
+   Target_ja_jp "右スロットル上限 ＋（F-15E）"
   }
   CustomStringTableItem "{6388DCE48FCD5AE7}" {
    Id "ISA_FC_Input_LookDown"
@@ -704,18 +659,13 @@ StringTable {
   }
   CustomStringTableItem "{22927E6121B25CD4}" {
    Id "ISA_FC_Input_LsoMenu"
-   Target_en_us "LSO menu"
-   Target_ja_jp "LSO 操作メニュー"
+   Target_en_us "Toggle pilot menu or deck LSO menu"
+   Target_ja_jp "パイロット／甲板LSOメニューの開閉"
   }
   CustomStringTableItem "{ABE3814F9DAF5E73}" {
    Id "ISA_FC_Input_LsoWaveOff"
    Target_en_us "LSO wave off"
    Target_ja_jp "LSO 着艦復行"
-  }
-  CustomStringTableItem "{A765600420D855B8}" {
-   Id "ISA_FC_Input_MainPowerBattery"
-   Target_en_us "Battery / keyboard aircraft avionics power"
-   Target_ja_jp "バッテリー／クリック不可機の機器電源"
   }
   CustomStringTableItem "{9CFDD73A577E5005}" {
    Id "ISA_FC_Input_MainPowerOff"
@@ -724,28 +674,23 @@ StringTable {
   }
   CustomStringTableItem "{64C68C09A7FB547A}" {
    Id "ISA_FC_Input_MainPowerOn"
-   Target_en_us "Main power on"
-   Target_ja_jp "主電源 ON"
+   Target_en_us "Main power on / simplified power on"
+   Target_ja_jp "主電源 ON／簡易給電"
   }
   CustomStringTableItem "{9F023649CBD85098}" {
    Id "ISA_FC_Input_MarkPoint"
-   Target_en_us "Mark current position as a waypoint"
-   Target_ja_jp "現在位置を経由地に記録"
+   Target_en_us "Mark current position as a waypoint (F-15E)"
+   Target_ja_jp "現在位置を経由地に記録（F-15E）"
   }
   CustomStringTableItem "{2F56734BD9705CFD}" {
    Id "ISA_FC_Input_MasterAA"
-   Target_en_us "A-A"
-   Target_ja_jp "A-A"
+   Target_en_us "Air-to-air (A-A)"
+   Target_ja_jp "空対空（A-A）"
   }
   CustomStringTableItem "{56F555FAFF455E4D}" {
    Id "ISA_FC_Input_MasterAG"
-   Target_en_us "A-G"
-   Target_ja_jp "A-G"
-  }
-  CustomStringTableItem "{92DCF8B399C35CD0}" {
-   Id "ISA_FC_Input_MasterArm"
-   Target_en_us "MASTER ARM"
-   Target_ja_jp "MASTER ARM"
+   Target_en_us "Air-to-ground strike (A-G)"
+   Target_ja_jp "空対地（A-G）"
   }
   CustomStringTableItem "{D7C4C4CFD1555BC8}" {
    Id "ISA_FC_Input_MissileOverride"
@@ -754,28 +699,23 @@ StringTable {
   }
   CustomStringTableItem "{86FC6DD4E1E45B2D}" {
    Id "ISA_FC_Input_PadA"
-   Target_en_us "Chaff / flares with modifier (A)"
-   Target_ja_jp "追加操作中のチャフ・フレア（A）"
+   Target_en_us "Dispense chaff / flares (gamepad combo)"
+   Target_ja_jp "チャフ・フレア散布（パッド修飾）"
   }
   CustomStringTableItem "{7D60133F4D3C5193}" {
    Id "ISA_FC_Input_PadB"
-   Target_en_us "Select next weapon with modifier (B)"
-   Target_ja_jp "追加操作中の兵装切替（B）"
+   Target_en_us "Select next weapon (gamepad combo)"
+   Target_ja_jp "次の兵装を選択（パッド修飾）"
   }
   CustomStringTableItem "{565AFE3A53615E02}" {
    Id "ISA_FC_Input_PadDown"
-   Target_en_us "D-pad down"
-   Target_ja_jp "十字 下"
-  }
-  CustomStringTableItem "{5B94057851F85D1A}" {
-   Id "ISA_FC_Input_PadL3"
-   Target_en_us "Airbrake / rearm screen"
-   Target_ja_jp "エアブレーキ / 補給画面"
+   Target_en_us "Rearm screen: move down"
+   Target_ja_jp "補給画面で下に移動"
   }
   CustomStringTableItem "{F897198DE7D35D94}" {
    Id "ISA_FC_Input_PadLeft"
-   Target_en_us "D-pad left"
-   Target_ja_jp "十字 左"
+   Target_en_us "Rearm screen: move left / decrease"
+   Target_ja_jp "補給画面で左に移動・減少"
   }
   CustomStringTableItem "{B77A5D41B2E5549F}" {
    Id "ISA_FC_Input_PadMod"
@@ -784,48 +724,43 @@ StringTable {
   }
   CustomStringTableItem "{E45839FC81B25F0C}" {
    Id "ISA_FC_Input_PadRight"
-   Target_en_us "D-pad right"
-   Target_ja_jp "十字 右"
+   Target_en_us "Rearm screen: move right / increase"
+   Target_ja_jp "補給画面で右に移動・増加"
   }
   CustomStringTableItem "{99FBC1C4E5235197}" {
    Id "ISA_FC_Input_PadUp"
-   Target_en_us "D-pad up"
-   Target_ja_jp "十字 上"
+   Target_en_us "Rearm screen: move up"
+   Target_ja_jp "補給画面で上に移動"
   }
   CustomStringTableItem "{4E908FE4EFEF5F49}" {
    Id "ISA_FC_Input_PanelBrightnessDown"
-   Target_en_us "Decrease display brightness"
-   Target_ja_jp "表示器の明るさ －"
+   Target_en_us "Decrease display brightness (F-15E)"
+   Target_ja_jp "表示器の明るさ －（F-15E）"
   }
   CustomStringTableItem "{6459FAF47C0D596F}" {
    Id "ISA_FC_Input_PanelBrightnessUp"
-   Target_en_us "Increase display brightness"
-   Target_ja_jp "表示器の明るさ ＋"
+   Target_en_us "Increase display brightness (F-15E)"
+   Target_ja_jp "表示器の明るさ ＋（F-15E）"
   }
   CustomStringTableItem "{890530A7E6A050BE}" {
    Id "ISA_FC_Input_PanelContrastDown"
-   Target_en_us "Decrease display contrast"
-   Target_ja_jp "表示器のコントラスト －"
+   Target_en_us "Decrease display contrast (F-14B / F-15E front seat)"
+   Target_ja_jp "表示器のコントラスト －（F-14B／F-15E前席）"
   }
   CustomStringTableItem "{30F604B6B4B45347}" {
    Id "ISA_FC_Input_PanelContrastUp"
-   Target_en_us "Increase display contrast"
-   Target_ja_jp "表示器のコントラスト ＋"
+   Target_en_us "Increase display contrast (F-14B / F-15E front seat)"
+   Target_ja_jp "表示器のコントラスト ＋（F-14B／F-15E前席）"
   }
   CustomStringTableItem "{7984974C587B5C95}" {
    Id "ISA_FC_Input_PanelInst"
-   Target_en_us "Show flight instruments"
-   Target_ja_jp "飛行計器を表示"
+   Target_en_us "Show flight instruments (F-15E)"
+   Target_ja_jp "飛行計器を表示（F-15E）"
   }
   CustomStringTableItem "{F4DE37E5C54C538F}" {
    Id "ISA_FC_Input_PanelNav"
-   Target_en_us "Show navigation page"
-   Target_ja_jp "航法画面を表示"
-  }
-  CustomStringTableItem "{4D49F84F010C5AA0}" {
-   Id "ISA_FC_Input_PanelTest"
-   Target_en_us "Display test (F-15E)"
-   Target_ja_jp "表示器テスト（F-15E）"
+   Target_en_us "Show navigation page (F-15E)"
+   Target_ja_jp "航法画面を表示（F-15E）"
   }
   CustomStringTableItem "{D41CB8C401DD5911}" {
    Id "ISA_FC_Input_ParkingBrake"
@@ -856,31 +791,6 @@ StringTable {
    Id "ISA_FC_Input_PitchUp"
    Target_en_us "Pitch up"
    Target_ja_jp "機首上げ"
-  }
-  CustomStringTableItem "{A9053A0AB1965F0E}" {
-   Id "ISA_FC_Input_PodStandby"
-   Target_en_us "TGP STANDBY"
-   Target_ja_jp "TGP STANDBY"
-  }
-  CustomStringTableItem "{35B6C524463050A1}" {
-   Id "ISA_FC_Input_PositionLightDown"
-   Target_en_us "Step position lights down"
-   Target_ja_jp "航法灯を一段戻す"
-  }
-  CustomStringTableItem "{4DB74C2D28325717}" {
-   Id "ISA_FC_Input_PositionLightUp"
-   Target_en_us "Step position lights up"
-   Target_ja_jp "航法灯を一段進める"
-  }
-  CustomStringTableItem "{8E8E702417CC5FE7}" {
-   Id "ISA_FC_Input_Probe"
-   Target_en_us "Refuelling probe"
-   Target_ja_jp "給油プローブ"
-  }
-  CustomStringTableItem "{F26F4B8617839F3B}" {
-   Id "ISA_FC_Input_WingFold"
-   Target_en_us "Wing fold"
-   Target_ja_jp "主翼の折りたたみ"
   }
   CustomStringTableItem "{26C6F91E8F4C5546}" {
    Id "ISA_FC_Input_RadarMode"
@@ -937,15 +847,10 @@ StringTable {
    Target_en_us "Increase radar range"
    Target_ja_jp "レーダー表示距離を拡大"
   }
-  CustomStringTableItem "{00F3751992FB5F37}" {
-   Id "ISA_FC_Input_Snowplow"
-   Target_en_us "SNOWPLOW"
-   Target_ja_jp "SNOWPLOW"
-  }
   CustomStringTableItem "{221C98B2EC0F5954}" {
    Id "ISA_FC_Input_Soflam"
-   Target_en_us "SOFLAM laser designation"
-   Target_ja_jp "SOFLAM レーザー照射"
+   Target_en_us "SOFLAM ranging and marking (additional binding)"
+   Target_ja_jp "SOFLAMの測距・マーキング（追加入力）"
   }
   CustomStringTableItem "{E208FDB3ADAB522D}" {
    Id "ISA_FC_Input_SoflamZoom"
@@ -964,13 +869,13 @@ StringTable {
   }
   CustomStringTableItem "{8FE506EEBC3F5070}" {
    Id "ISA_FC_Input_StandbyTrimDown"
-   Target_en_us "Decrease standby attitude pitch trim"
-   Target_ja_jp "予備姿勢計のピッチ補正 －"
+   Target_en_us "Decrease standby attitude pitch trim (F-14B / F-15E)"
+   Target_ja_jp "予備姿勢計のピッチ補正 －（F-14B／F-15E）"
   }
   CustomStringTableItem "{929A1A25D50E5FD5}" {
    Id "ISA_FC_Input_StandbyTrimUp"
-   Target_en_us "Increase standby attitude pitch trim"
-   Target_ja_jp "予備姿勢計のピッチ補正 ＋"
+   Target_en_us "Increase standby attitude pitch trim (F-14B / F-15E)"
+   Target_ja_jp "予備姿勢計のピッチ補正 ＋（F-14B／F-15E）"
   }
   CustomStringTableItem "{B05C85BDBF375DEF}" {
    Id "ISA_FC_Input_SubMode"
@@ -992,15 +897,10 @@ StringTable {
    Target_en_us "Wing sweep AUTO / MAN (F-14B)"
    Target_ja_jp "主翼後退角 AUTO / MAN（F-14B）"
   }
-  CustomStringTableItem "{8396C5DE9BB75B9D}" {
-   Id "ISA_FC_Input_SwitchSeat"
-   Target_en_us "Switch front / rear view when flying solo (F-14B / F-15E)"
-   Target_ja_jp "1人搭乗時の前席・後席切替（F-14B / F-15E）"
-  }
   CustomStringTableItem "{589546C828055E43}" {
    Id "ISA_FC_Input_TargetStep"
-   Target_en_us "TMS right"
-   Target_ja_jp "TMS 右"
+   Target_en_us "TMS right (next target / hold for sensor function)"
+   Target_ja_jp "TMS 右（次の目標／長押しでセンサー操作）"
   }
   CustomStringTableItem "{8E3B61D667385FF2}" {
    Id "ISA_FC_Input_ThrottleAxis"
@@ -1014,33 +914,33 @@ StringTable {
   }
   CustomStringTableItem "{93125B19A3345EC2}" {
    Id "ISA_FC_Input_ThrottleLeftAxis"
-   Target_en_us "Left throttle axis (twin-engine aircraft)"
-   Target_ja_jp "左スロットル軸（双発機）"
+   Target_en_us "Left throttle axis (F-14B / F-15E)"
+   Target_ja_jp "左スロットル軸（F-14B／F-15E）"
   }
   CustomStringTableItem "{F9248B4136255251}" {
    Id "ISA_FC_Input_ThrottleLeftDown"
-   Target_en_us "Decrease left throttle (twin-engine aircraft)"
-   Target_ja_jp "左スロットル減（双発機）"
+   Target_en_us "Decrease left throttle (F-14B / F-15E)"
+   Target_ja_jp "左スロットル減（F-14B／F-15E）"
   }
   CustomStringTableItem "{82228379195A50A9}" {
    Id "ISA_FC_Input_ThrottleLeftUp"
-   Target_en_us "Increase left throttle (twin-engine aircraft)"
-   Target_ja_jp "左スロットル増（双発機）"
+   Target_en_us "Increase left throttle (F-14B / F-15E)"
+   Target_ja_jp "左スロットル増（F-14B／F-15E）"
   }
   CustomStringTableItem "{EAFF0F101D305E60}" {
    Id "ISA_FC_Input_ThrottleRightAxis"
-   Target_en_us "Right throttle axis (twin-engine aircraft)"
-   Target_ja_jp "右スロットル軸（双発機）"
+   Target_en_us "Right throttle axis (F-14B / F-15E)"
+   Target_ja_jp "右スロットル軸（F-14B／F-15E）"
   }
   CustomStringTableItem "{0A9093A6CE5E5ECD}" {
    Id "ISA_FC_Input_ThrottleRightDown"
-   Target_en_us "Decrease right throttle (twin-engine aircraft)"
-   Target_ja_jp "右スロットル減（双発機）"
+   Target_en_us "Decrease right throttle (F-14B / F-15E)"
+   Target_ja_jp "右スロットル減（F-14B／F-15E）"
   }
   CustomStringTableItem "{018CD015D6505E66}" {
    Id "ISA_FC_Input_ThrottleRightUp"
-   Target_en_us "Increase right throttle (twin-engine aircraft)"
-   Target_ja_jp "右スロットル増（双発機）"
+   Target_en_us "Increase right throttle (F-14B / F-15E)"
+   Target_ja_jp "右スロットル増（F-14B／F-15E）"
   }
   CustomStringTableItem "{D1E2022FC20A5977}" {
    Id "ISA_FC_Input_ThrottleUp"
@@ -1049,13 +949,13 @@ StringTable {
   }
   CustomStringTableItem "{11959A9DBF6D5E02}" {
    Id "ISA_FC_Input_ToggleLsoDisplay"
-   Target_en_us "Toggle LSO display"
-   Target_ja_jp "LSO 表示切替"
+   Target_en_us "Toggle LSO / cockpit approach display"
+   Target_ja_jp "LSO監視表示／操縦席の進入表示を切替"
   }
   CustomStringTableItem "{4BD2EB7E6AC55D61}" {
    Id "ISA_FC_Input_Trigger"
-   Target_en_us "Trigger (additional binding)"
-   Target_ja_jp "トリガー（追加入力）"
+   Target_en_us "Trigger (gamepad / flight stick)"
+   Target_ja_jp "引き金（パッド・HOTAS）"
   }
   CustomStringTableItem "{214CAF8BF9E85F30}" {
    Id "ISA_FC_Input_UiPick"
@@ -1102,20 +1002,25 @@ StringTable {
    Target_en_us "Aircraft systems"
    Target_ja_jp "機体システム"
   }
+  CustomStringTableItem "{A42E030EB4945E17}" {
+   Id "ISA_FC_MenuSection_CARRIER_OPS"
+   Target_en_us "Carrier Ops (LSO)"
+   Target_ja_jp "Carrier Ops(LSO)"
+  }
   CustomStringTableItem "{D1E620553524500A}" {
    Id "ISA_FC_MenuSection_FLIGHT_CONTROLS"
    Target_en_us "Flight controls"
    Target_ja_jp "操縦"
   }
   CustomStringTableItem "{CBEC463B154B531D}" {
-   Id "ISA_FC_MenuSection_GAMEPAD"
-   Target_en_us "Gamepad"
-   Target_ja_jp "ゲームパッド"
+   Id "ISA_FC_MenuSection_GAMEPAD_AND_FLIGHT_STICK"
+   Target_en_us "Gamepad and flight stick (HOTAS)"
+   Target_ja_jp "ゲームパッド・スティック（HOTAS）"
   }
   CustomStringTableItem "{427ECE7A9DD4585B}" {
    Id "ISA_FC_MenuSection_INSTRUMENTS_AND_NAVIGATION_OCCUPIED_SEAT"
-   Target_en_us "Instruments and navigation (occupied seat)"
-   Target_ja_jp "計器・航法（搭乗席）"
+   Target_en_us "Instruments and navigation"
+   Target_ja_jp "計器・航法"
   }
   CustomStringTableItem "{2AF5DEC56BBB5C86}" {
    Id "ISA_FC_MenuSection_SENSORS"
@@ -1124,28 +1029,18 @@ StringTable {
   }
   CustomStringTableItem "{BC72B2A7411F58EC}" {
    Id "ISA_FC_MenuSection_TWIN_ENGINE_POWER_AND_DISPLAYS"
-   Target_en_us "Twin-engine power and displays"
-   Target_ja_jp "双発機の電源・表示器"
-  }
-  CustomStringTableItem "{1F6C3E8A038859D5}" {
-   Id "ISA_FC_MenuSection_UFC_AND_DISPLAYS_F_15E"
-   Target_en_us "UFC and displays (F-15E)"
-   Target_ja_jp "UFC・表示器（F-15E）"
+   Target_en_us "Power and displays"
+   Target_ja_jp "電源・表示器"
   }
   CustomStringTableItem "{B0E01D28844C5014}" {
    Id "ISA_FC_MenuSection_VIEW_AND_DISPLAYS"
    Target_en_us "View and displays"
-   Target_ja_jp "表示"
+   Target_ja_jp "視点・表示器"
   }
   CustomStringTableItem "{9C4640CD3D155C0D}" {
    Id "ISA_FC_MenuSection_WEAPONS"
    Target_en_us "Weapons"
    Target_ja_jp "兵装"
-  }
-  CustomStringTableItem "{A42E030EB4945E17}" {
-   Id "ISA_FC_Menu_Deck"
-   Target_en_us "ISA Flight Core - Deck Operations"
-   Target_ja_jp "ISA Flight Core - 艦上運用"
   }
   CustomStringTableItem "{05DC45CFD5F6554F}" {
    Id "ISA_FC_Menu_Flight"
@@ -1732,6 +1627,11 @@ StringTable {
    Target_en_us "WARN"
    Target_ja_jp "??"
   }
+  CustomStringTableItem "{6C2F1A7E9B570085}" {
+   Id "ISA_FC_UI_AP_OFF"
+   Target_en_us "AP OFF"
+   Target_ja_jp "AP解除"
+  }
   CustomStringTableItem "{0C5F3F1DE41A4501}" {
    Id "ISA_FC_UI_ICLS_CLEARED"
    Target_en_us "ICLS CLEARED"
@@ -1752,40 +1652,285 @@ StringTable {
    Target_en_us "WAVE OFF"
    Target_ja_jp "????"
   }
-  CustomStringTableItem "{6C2F1A7E9B550050}" {
-   Id "ISA_FC_Menu_Keyboard"
-   Target_en_us "ISA Flight Core - Keyboard Cockpit"
-   Target_ja_jp "ISA Flight Core - キーボードコックピット"
-  }
   CustomStringTableItem "{6C2F1A7E9B550051}" {
    Id "ISA_FC_Input_KeyboardTrigger"
-   Target_en_us "Trigger (keyboard cockpit)"
-   Target_ja_jp "引き金（キーボードコックピット）"
+   Target_en_us "Trigger (keyboard, F-14B / F-15E)"
+   Target_ja_jp "引き金（キーボード・F-14B／F-15E）"
   }
   CustomStringTableItem "{6C2F1A7E9B550052}" {
    Id "ISA_FC_Input_KeyboardPanel"
-   Target_en_us "Open / close keyboard panel"
-   Target_ja_jp "キーボードパネルを開閉"
+   Target_en_us "Open / close keyboard panel (F-14B / F-15E) (gamepad)"
+   Target_ja_jp "キーボードパネルを開閉（F-14B／F-15E）（ゲームパッド）"
   }
   CustomStringTableItem "{6C2F1A7E9B550053}" {
    Id "ISA_FC_Input_PanelPrevious"
-   Target_en_us "Select previous panel control"
-   Target_ja_jp "パネルの前の操作項目を選択"
+   Target_en_us "Select previous panel control (F-14B / F-15E)"
+   Target_ja_jp "パネルの前の操作項目を選択（F-14B／F-15E）"
   }
   CustomStringTableItem "{6C2F1A7E9B550054}" {
    Id "ISA_FC_Input_PanelNext"
-   Target_en_us "Select next panel control"
-   Target_ja_jp "パネルの次の操作項目を選択"
+   Target_en_us "Select next panel control (F-14B / F-15E)"
+   Target_ja_jp "パネルの次の操作項目を選択（F-14B／F-15E）"
   }
   CustomStringTableItem "{6C2F1A7E9B550055}" {
    Id "ISA_FC_Input_PanelDecrease"
-   Target_en_us "Decrease panel control"
-   Target_ja_jp "選択したパネル項目を減少"
+   Target_en_us "Decrease panel control (F-14B / F-15E)"
+   Target_ja_jp "選択したパネル項目を減少（F-14B／F-15E）"
   }
   CustomStringTableItem "{6C2F1A7E9B550056}" {
    Id "ISA_FC_Input_PanelIncrease"
-   Target_en_us "Increase or operate panel control"
-   Target_ja_jp "選択したパネル項目を増加／作動"
+   Target_en_us "Increase or operate panel control (F-14B / F-15E)"
+   Target_ja_jp "選択したパネル項目を増加／作動（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560030}" {
+   Id "ISA_FC_Input_WheelMenuUp"
+   Target_en_us "Select previous pilot menu item"
+   Target_ja_jp "パイロットメニューの前の項目を選択"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560031}" {
+   Id "ISA_FC_Input_WheelMenuDown"
+   Target_en_us "Select next pilot menu item"
+   Target_ja_jp "パイロットメニューの次の項目を選択"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560032}" {
+   Id "ISA_FC_Input_WheelMenuExecute"
+   Target_en_us "Execute selected pilot menu item"
+   Target_ja_jp "選択中のパイロットメニュー項目を実行"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560033}" {
+   Id "ISA_FC_Input_WheelMenuClose"
+   Target_en_us "Close pilot menu, LSO menu or keyboard panel"
+   Target_ja_jp "パイロットメニュー・LSOメニュー・キーボードパネルを閉じる"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560034}" {
+   Id "ISA_FC_Input_WheelMenuScroll"
+   Target_en_us "Scroll pilot menu"
+   Target_ja_jp "パイロットメニューをスクロール"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560035}" {
+   Id "ISA_FC_WheelMenu_Title"
+   Target_en_us "Pilot menu"
+   Target_ja_jp "パイロットメニュー"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560036}" {
+   Id "ISA_FC_WheelMenu_Empty"
+   Target_en_us "No items"
+   Target_ja_jp "項目なし"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560037}" {
+   Id "ISA_FC_WheelMenu_Unavailable"
+   Target_en_us "Currently unavailable"
+   Target_ja_jp "現在は実行できません"
+  }
+  CustomStringTableItem "{6C2F1A7E9B560038}" {
+   Id "ISA_FC_WheelMenu_Hint"
+   Target_en_us "[%1 / %2] Select   [%3] Execute   [%4 / %5] Close"
+   Target_ja_jp "[%1／%2] 選択   [%3] 実行   [%4／%5] 閉じる"
+  }
+  CustomStringTableItem "{6C2F1A7E9B570081}" {
+   Id "ISA_FC_MenuSection_REARM"
+   Target_en_us "Rearm and refuel"
+   Target_ja_jp "補給"
+  }
+  CustomStringTableItem "{6C2F1A7E9B570082}" {
+   Id "ISA_FC_Control_ThrottleLimitLeft"
+   Target_en_us "Left throttle limit (0–10)"
+   Target_ja_jp "左スロットル上限（0～10）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B570083}" {
+   Id "ISA_FC_Control_ThrottleLimitRight"
+   Target_en_us "Right throttle limit (0–10)"
+   Target_ja_jp "右スロットル上限（0～10）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590400}" {
+   Id "ISA_FC_Input_EngineStart"
+   Target_en_us "Start engine"
+   Target_ja_jp "エンジン始動"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590401}" {
+   Id "ISA_FC_Input_GearDown"
+   Target_en_us "Lower landing gear"
+   Target_ja_jp "脚を展開"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590402}" {
+   Id "ISA_FC_Input_GearUp"
+   Target_en_us "Raise landing gear"
+   Target_ja_jp "脚を格納"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590403}" {
+   Id "ISA_FC_Input_FlapsExtend"
+   Target_en_us "Fully extend flaps"
+   Target_ja_jp "フラップを全展開"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590404}" {
+   Id "ISA_FC_Input_FlapsRetract"
+   Target_en_us "Retract flaps"
+   Target_ja_jp "フラップを格納"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590405}" {
+   Id "ISA_FC_Input_CanopyOpen"
+   Target_en_us "Open canopy"
+   Target_ja_jp "キャノピーを開く"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590406}" {
+   Id "ISA_FC_Input_CanopyClose"
+   Target_en_us "Close canopy"
+   Target_ja_jp "キャノピーを閉じる"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590407}" {
+   Id "ISA_FC_Input_HookDown"
+   Target_en_us "Lower arresting hook"
+   Target_ja_jp "着艦フックを展開"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590408}" {
+   Id "ISA_FC_Input_HookUp"
+   Target_en_us "Raise arresting hook"
+   Target_ja_jp "着艦フックを格納"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590409}" {
+   Id "ISA_FC_Input_ProbeExtend"
+   Target_en_us "Extend refuelling probe"
+   Target_ja_jp "給油プローブを展開"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59040A}" {
+   Id "ISA_FC_Input_ProbeRetract"
+   Target_en_us "Retract refuelling probe"
+   Target_ja_jp "給油プローブを格納"
+  }
+  CustomStringTableItem "{F26F4B8617839F3B}" {
+   Id "ISA_FC_Input_WingFold"
+   Target_en_us "Wing fold"
+   Target_ja_jp "主翼の折りたたみ"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59040B}" {
+   Id "ISA_FC_Input_LandingLightsOn"
+   Target_en_us "Landing lights on"
+   Target_ja_jp "着陸灯を点灯"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59040C}" {
+   Id "ISA_FC_Input_LandingLightsOff"
+   Target_en_us "Landing lights off"
+   Target_ja_jp "着陸灯を消灯"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59040D}" {
+   Id "ISA_FC_Input_PositionLightsOn"
+   Target_en_us "Navigation lights on (F-14B / F-15E)"
+   Target_ja_jp "航法灯を点灯（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59040E}" {
+   Id "ISA_FC_Input_PositionLightsOff"
+   Target_en_us "Navigation lights off (F-14B / F-15E)"
+   Target_ja_jp "航法灯を消灯（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59040F}" {
+   Id "ISA_FC_Input_BeaconOn"
+   Target_en_us "Anti-collision light on"
+   Target_ja_jp "衝突防止灯を点灯"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590410}" {
+   Id "ISA_FC_Input_BeaconOff"
+   Target_en_us "Anti-collision light off"
+   Target_ja_jp "衝突防止灯を消灯"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590411}" {
+   Id "ISA_FC_Input_EngineIdle"
+   Target_en_us "Select IDLE (F-16C)"
+   Target_ja_jp "IDLEに入れる（F-16C）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590412}" {
+   Id "ISA_FC_Input_EngineStop"
+   Target_en_us "Engine stop / CUTOFF"
+   Target_ja_jp "エンジン停止／CUTOFF"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590413}" {
+   Id "ISA_FC_Input_DisplayPowerOn"
+   Target_en_us "Displays on (F-14B / F-15E)"
+   Target_ja_jp "表示器をON（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590414}" {
+   Id "ISA_FC_Input_DisplayPowerOff"
+   Target_en_us "Displays off (F-14B / F-15E)"
+   Target_ja_jp "表示器をOFF（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590415}" {
+   Id "ISA_FC_Input_AirScopeShow"
+   Target_en_us "Show radar display (F-14B / F-15E)"
+   Target_ja_jp "レーダー画面を表示（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590416}" {
+   Id "ISA_FC_Input_AirScopeHide"
+   Target_en_us "Hide radar display (F-14B / F-15E)"
+   Target_ja_jp "レーダー画面を非表示（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590417}" {
+   Id "ISA_FC_Input_OverlayShow"
+   Target_en_us "Show MFD / RWR overlays"
+   Target_ja_jp "MFD／RWR補助表示を表示"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590418}" {
+   Id "ISA_FC_Input_OverlayHide"
+   Target_en_us "Hide MFD / RWR overlays"
+   Target_ja_jp "MFD／RWR補助表示を非表示"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590419}" {
+   Id "ISA_FC_Input_CockpitPanelShow"
+   Target_en_us "Show cockpit cursor / keyboard panel"
+   Target_ja_jp "操縦席カーソル／キーボードパネルを表示"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59041A}" {
+   Id "ISA_FC_Input_CockpitPanelHide"
+   Target_en_us "Hide cockpit cursor / keyboard panel"
+   Target_ja_jp "操縦席カーソル／キーボードパネルを非表示"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59041B}" {
+   Id "ISA_FC_Input_SoloRearView"
+   Target_en_us "Show rear cockpit while solo (F-14B / F-15E)"
+   Target_ja_jp "1人搭乗時に後席を表示（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59041C}" {
+   Id "ISA_FC_Input_SoloFrontView"
+   Target_en_us "Show front cockpit while solo (F-14B / F-15E)"
+   Target_ja_jp "1人搭乗時に前席を表示（F-14B／F-15E）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59041D}" {
+   Id "ISA_FC_Input_MasterArmOn"
+   Target_en_us "Master arm on"
+   Target_ja_jp "マスターアームをARM"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59041E}" {
+   Id "ISA_FC_Input_MasterArmOff"
+   Target_en_us "Master arm safe"
+   Target_ja_jp "マスターアームをSAFE"
+  }
+  CustomStringTableItem "{6C2F1A7E9B59041F}" {
+   Id "ISA_FC_Input_LaserOn"
+   Target_en_us "Enable laser (F-15E / F-16C) / start SOFLAM or range"
+   Target_ja_jp "機上レーザー許可（F-15E／F-16C）／SOFLAM照射開始・測距"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590420}" {
+   Id "ISA_FC_Input_LaserOff"
+   Target_en_us "Disable laser (F-15E / F-16C) / stop SOFLAM"
+   Target_ja_jp "機上レーザー禁止（F-15E／F-16C）／SOFLAM照射停止"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590421}" {
+   Id "ISA_FC_Input_PodOperate"
+   Target_en_us "Targeting pod operate (F-15E / F-16C)"
+   Target_ja_jp "照準ポッドを作動（F-15E／F-16C）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590422}" {
+   Id "ISA_FC_Input_PodHold"
+   Target_en_us "Targeting pod standby (F-15E / F-16C)"
+   Target_ja_jp "照準ポッドを待機（F-15E／F-16C）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590423}" {
+   Id "ISA_FC_Input_SnowplowOn"
+   Target_en_us "Enable pod snowplow (F-15E / F-16C)"
+   Target_ja_jp "スノープラウを開始（F-15E／F-16C）"
+  }
+  CustomStringTableItem "{6C2F1A7E9B590424}" {
+   Id "ISA_FC_Input_SnowplowOff"
+   Target_en_us "Disable pod snowplow (F-15E / F-16C)"
+   Target_ja_jp "スノープラウを解除（F-15E／F-16C）"
   }
  }
 }

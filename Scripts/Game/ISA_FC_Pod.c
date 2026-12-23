@@ -235,11 +235,15 @@ class ISA_FC_TargetPod
 
 	void ToggleSnowplow()
 	{
-		if (m_bAir)
+		SetSnowplow(!m_bSnowplow);
+	}
+
+	void SetSnowplow(bool enabled)
+	{
+		if (m_bAir || m_bSnowplow == enabled)
 			return;
-		bool on = !m_bSnowplow;
 		Slave();
-		m_bSnowplow = on;
+		m_bSnowplow = enabled;
 		m_fSnowAcross = 0;
 		m_fSnowDown = 10;
 	}

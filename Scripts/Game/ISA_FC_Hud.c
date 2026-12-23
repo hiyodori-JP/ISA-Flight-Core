@@ -47,9 +47,11 @@ class ISA_FC_Hud
 	protected ref array<TextWidget> m_aTexts = {};
 	protected int m_iTexts;
 	protected ref array<ref CanvasWidgetCommand> m_aCommands = {};
+	protected ref ISA_FC_CanvasPool m_CanvasPool = new ISA_FC_CanvasPool();
 
 	// of the frame being drawn
 	protected BaseWorld m_World;
+	protected int m_iCamera;
 	protected vector m_vEye;
 	protected vector m_vOrigin;      // centre of gravity of the aircraft
 	protected vector m_vRight;
@@ -97,8 +99,9 @@ class ISA_FC_Hud
 	protected float m_fSeenBottom = -1000;
 	protected float m_fSeenTop = 1000;
 	protected ISA_FC_CockpitData m_CalibratedCockpit;
+	protected ISA_FC_CockpitData m_RequestedCockpit;
 	protected vector m_vDesignEye;
-	protected vector m_vLocalEye;
+	protected vector m_vRequestedEye;
 	protected vector m_vDesignOffset;
 	protected float m_fHudFade = 1;
 	protected float m_fGlassTilt;
@@ -143,12 +146,17 @@ class ISA_FC_Hud
 	//! \param cockpit null outside \param eye of the view, in the aircraft's own frame
 	void SetCombiner(ISA_FC_CockpitData cockpit, vector eye)
 	{
+		m_RequestedCockpit = cockpit;
+		m_vRequestedEye = eye;
+	}
+
+	protected void UpdateCombiner(ISA_FC_CockpitData cockpit, vector eye)
+	{
 		if (cockpit != m_CalibratedCockpit)
 			CalibrateCombiner(cockpit);
 		m_fHudFade = 1;
 		if (!m_bCombiner)
 			return;
-		m_vLocalEye = eye;
 		vector offset = eye - m_vDesignEye;
 		vector box = cockpit.m_vHudEyeBoxHalf;
 		float edge = 0;
@@ -292,40 +300,72 @@ class ISA_FC_Hud
 			return;
 		}
 		m_Avionics = avionics;
-		// Dim green itself. Fading the symbols into the scene makes them grey against bright clouds.
-		float level = Math.Sqrt(Math.Clamp(avionics.m_fBright, 0, 1));
-		m_iColour = ARGB(Math.Round(255 * m_fHudFade), Math.Round(24 * level), Math.Round(255 * level), Math.Round(62 * level));
 		m_fReference = m_Workspace.DPIUnscale(m_Workspace.GetHeight()) / 1080.0;
 		m_World = world;
-		m_vEye = eye;
+		m_iCamera = world.GetCurrentCameraId();
+		vector view[4];
+		if (m_iCamera >= 0)
+			world.GetCamera(m_iCamera, view);
+		else
+		{
+			world.GetCurrentCamera(view);
+			view[3] = eye;
+		}
+		m_vEye = view[3];
 		m_vRight = state.m_vRight;
 		m_vUp = state.m_vUp;
 		m_vForward = state.m_vForward;
 		m_vOrigin = state.m_vPosition;
 		m_bRanged = false;
+		ISA_FC_CockpitData cockpit = m_RequestedCockpit;
+		vector localEye = m_vRequestedEye;
+		vector localAhead = ISA_FC_PilotController.s_vLookAhead;
+		if (cockpit && m_Plane)
+		{
+			IEntity pilot = SCR_PlayerController.GetLocalControlledEntity();
+			if (pilot)
+			{
+				SCR_CharacterCameraHandlerComponent handler = SCR_CharacterCameraHandlerComponent.Cast(pilot.FindComponent(SCR_CharacterCameraHandlerComponent));
+				vector localView[4];
+				if (handler && handler.IsInThirdPerson())
+					cockpit = null;
+				else if (handler && handler.IsaHudCameraView(m_Plane.GetOwner(), view, localView))
+				{
+					localEye = localView[3];
+					localAhead = localView[2];
+					// The actual camera pose composed with the inverse local look gives the aircraft basis.
+					m_vRight = Vector(localView[0][0], localView[1][0], localView[2][0]).Multiply3(view);
+					m_vUp = Vector(localView[0][1], localView[1][1], localView[2][1]).Multiply3(view);
+					m_vForward = Vector(localView[0][2], localView[1][2], localView[2][2]).Multiply3(view);
+				}
+			}
+		}
+		UpdateCombiner(cockpit, localEye);
+		// Dim green itself. Fading the symbols into the scene makes them grey against bright clouds.
+		float level = Math.Sqrt(Math.Clamp(avionics.m_fBright, 0, 1));
+		m_iColour = ARGB(Math.Round(255 * m_fHudFade), Math.Round(24 * level), Math.Round(255 * level), Math.Round(62 * level));
 
 		// how large a degree is seen, for the lettering: zoomed in it grows with the rest
 		m_fSize = Math.Max(0.01, m_Data.m_fScale * m_fCockpitSize);
 		// the helmet's sight, once the head turns off the HUD: over the HUD it blanks
 		bool helmet = s_bHelmet && m_bCombiner && ISA_FC_PilotController.s_bLook
-			&& vector.Dot(ISA_FC_PilotController.s_vLookAhead, vector.Forward) < Math.Cos(HMCS_BLANK * Math.DEG2RAD);
+			&& vector.Dot(localAhead, vector.Forward) < Math.Cos(HMCS_BLANK * Math.DEG2RAD);
 		bool glass;
 		if (m_bCombiner)
 		{
 			glass = m_fHudFade > 0;
 			if (glass)
 			{
-				vector offset = m_vDesignEye - m_vLocalEye;
+				vector offset = m_vDesignEye - localEye;
 				m_vDesignOffset = HudVector(offset[0], offset[1], offset[2]);
-				float mid = (m_fSeenBottom + m_fSeenTop) * 0.5;
+				float mid = (m_fDesignBottom + m_fDesignTop) * 0.5;
 				m_fPixels = PixelsPerDegree(m_fShift, mid, false);
-				float designMid = (m_fDesignBottom + m_fDesignTop) * 0.5;
-				m_fFixedPixels = PixelsPerDegree(m_fShift, designMid, true);
+				m_fFixedPixels = PixelsPerDegree(m_fShift, mid, true);
 			}
 		}
 		else
 		{
-			LevelWithScreen();
+			LevelWithScreen(view[1]);
 			m_fPixels = PixelsPerDegree(0, -2.5, false);
 			glass = m_fPixels > 0;
 		}
@@ -336,6 +376,7 @@ class ISA_FC_Hud
 		}
 		m_wRoot.SetVisible(true);
 		m_aCommands.Clear();
+		m_CanvasPool.Begin();
 		m_iTexts = 0;
 
 		// the standby reticle puts everything else away
@@ -433,16 +474,11 @@ class ISA_FC_Hud
 	}
 
 	//! The camera's up and across, square to the nose
-	protected void LevelWithScreen()
+	protected void LevelWithScreen(vector cameraUp)
 	{
 		m_vScreenRight = m_vRight;
 		m_vScreenUp = m_vUp;
-		CameraBase camera = GetGame().GetCameraManager().CurrentCamera();
-		if (!camera)
-			return;
-		vector view[4];
-		camera.GetWorldTransform(view);
-		vector up = view[1] - m_vForward * vector.Dot(view[1], m_vForward);
+		vector up = cameraUp - m_vForward * vector.Dot(cameraUp, m_vForward);
 		if (up.LengthSq() < 0.01)
 			return;
 		up.Normalize();
@@ -478,6 +514,8 @@ class ISA_FC_Hud
 				return false;
 			float depth = m_fDesignDepth / divisor;
 			offset = m_vDesignOffset + HudVector(across * depth, above * depth, depth);
+			// Project farther along the same ray to retain precision at large world coordinates.
+			offset = offset * (FAR / depth);
 		}
 		else
 		{
@@ -486,7 +524,7 @@ class ISA_FC_Hud
 				ray = m_vForward + m_vScreenRight * across + m_vScreenUp * above;
 			offset = ray * FAR;
 		}
-		vector shown = m_Workspace.ProjWorldToScreen(m_vEye + offset, m_World);
+		vector shown = m_Workspace.ProjWorldToScreen(m_vEye + offset, m_World, m_iCamera);
 		screenX = shown[0];
 		screenY = shown[1];
 		return shown[2] > 0;
@@ -600,11 +638,7 @@ class ISA_FC_Hud
 		else if (!ToScreen(clipX0, clipY0, ax, ay) || !ToScreen(clipX1, clipY1, bx, by))
 			return;
 
-		LineDrawCommand line = new LineDrawCommand();
-		line.m_iColor = m_iColour;
-		line.m_fWidth = m_Workspace.DPIScale(Math.Clamp(m_fPixels * 0.085, 1.6 * m_fReference, 3 * m_fReference));
-		line.m_Vertices = {m_Workspace.DPIScale(ax), m_Workspace.DPIScale(ay), m_Workspace.DPIScale(bx), m_Workspace.DPIScale(by)};
-		m_aCommands.Insert(line);
+		LineAt(ax, ay, bx, by, Math.Clamp(m_fPixels * 0.085, 1.6 * m_fReference, 3 * m_fReference));
 	}
 
 	protected float LayoutX(float x)
@@ -661,6 +695,7 @@ class ISA_FC_Hud
 		if (x < m_fLeft || x > m_fRight || y < m_fBottom || y > m_fTop)
 			return;
 		text = WidgetManager.Translate(text);
+		float opacity = 1;
 		// the whole of the text must be on the glass, not only where it is placed
 		if (m_bCombiner)
 		{
@@ -670,7 +705,8 @@ class ISA_FC_Hud
 			float right = x + (1 - side) * wide;
 			float bottom = y - high * 0.5;
 			float top = y + high * 0.5;
-			if (left < m_fLeft || right > m_fRight || bottom < m_fBottom || top > m_fTop)
+			float margin = Math.Min(Math.Min(left - m_fLeft, m_fRight - right), Math.Min(bottom - m_fBottom, m_fTop - top));
+			if (margin <= 0)
 				return;
 			if (!m_bFixed)
 			{
@@ -678,9 +714,13 @@ class ISA_FC_Hud
 				float upper = 1 - m_fGlassTilt * Slope(LayoutY(top));
 				float limitLeft = Math.Max(m_fSideLeft * low, m_fSideLeft * upper);
 				float limitRight = Math.Min(m_fSideRight * low, m_fSideRight * upper);
-				if (Slope(LayoutX(left)) < limitLeft || Slope(LayoutX(right)) > limitRight)
-					return;
+				float sideMargin = Math.Min(Slope(LayoutX(left)) - limitLeft, limitRight - Slope(LayoutX(right)));
+				margin = Math.Min(margin, sideMargin * Math.RAD2DEG / m_fSize);
 			}
+			// Fade within the aperture before clipping the whole glyph at its boundary.
+			opacity = Math.Clamp(margin / 0.25, 0, 1);
+			if (opacity <= 0)
+				return;
 		}
 		float sx, sy;
 		if (!ToScreen(x, y, sx, sy))
@@ -694,7 +734,7 @@ class ISA_FC_Hud
 			letters = Math.Clamp(letters, 10 * m_fReference, 44 * m_fReference);
 		else
 			letters = Math.Clamp(letters, 10, 44);
-		TextAt(sx, sy, text, side, Math.Round(letters));
+		TextAt(sx, sy, text, side, Math.Round(letters), opacity);
 	}
 
 	//! Status text beside a collimated sight belongs to the fixed instrument layout.
@@ -708,7 +748,7 @@ class ISA_FC_Hud
 	}
 
 	//! Text at a place on the screen, in its reference pixels
-	protected void TextAt(float sx, float sy, string text, float side, int size)
+	protected void TextAt(float sx, float sy, string text, float side, int size, float opacity = 1)
 	{
 		if (m_iTexts >= m_aTexts.Count())
 		{
@@ -724,6 +764,7 @@ class ISA_FC_Hud
 		m_iTexts++;
 		widget.SetVisible(true);
 		widget.SetColorInt(m_iColour);
+		widget.SetOpacity(opacity);
 		widget.SetExactFontSize(size);
 		widget.SetText(text);
 		FrameSlot.SetAlignment(widget, side, 0.5);
@@ -734,10 +775,11 @@ class ISA_FC_Hud
 	//! A line on the screen, in its reference pixels
 	protected void LineAt(float ax, float ay, float bx, float by, float width)
 	{
-		LineDrawCommand line = new LineDrawCommand();
-		line.m_iColor = m_iColour;
-		line.m_fWidth = m_Workspace.DPIScale(width);
-		line.m_Vertices = {m_Workspace.DPIScale(ax), m_Workspace.DPIScale(ay), m_Workspace.DPIScale(bx), m_Workspace.DPIScale(by)};
+		LineDrawCommand line = m_CanvasPool.Line(m_iColour, m_Workspace.DPIScale(width));
+		line.m_Vertices.Insert(m_Workspace.DPIScale(ax));
+		line.m_Vertices.Insert(m_Workspace.DPIScale(ay));
+		line.m_Vertices.Insert(m_Workspace.DPIScale(bx));
+		line.m_Vertices.Insert(m_Workspace.DPIScale(by));
 		m_aCommands.Insert(line);
 	}
 
@@ -816,7 +858,7 @@ class ISA_FC_Hud
 				{
 					if (held.m_Id != weapons.m_Seeker)
 						continue;
-					vector seen = m_Workspace.ProjWorldToScreen(held.At(ISA_FC_Sensor.Now()), m_World);
+					vector seen = m_Workspace.ProjWorldToScreen(held.At(ISA_FC_Sensor.Now()), m_World, m_iCamera);
 					if (seen[2] > 0)
 						RingAt(seen[0], seen[1], 2.5 * u, pen);
 				}
@@ -826,7 +868,7 @@ class ISA_FC_Hud
 			if (bug)
 			{
 				vector at = bug.At(ISA_FC_Sensor.Now());
-				vector shown = m_Workspace.ProjWorldToScreen(at, m_World);
+				vector shown = m_Workspace.ProjWorldToScreen(at, m_World, m_iCamera);
 				bool seen = shown[2] > 0 && shown[0] > 0 && shown[0] < wide && shown[1] > 0 && shown[1] < high;
 				if (seen)
 				{
@@ -1468,6 +1510,8 @@ class ISA_FC_Hud
 		bool grave = m_Avionics.m_bFlcsWarn || !state.m_bOnGround && state.m_eEngine != ISA_FC_EEngineState.RUNNING;
 		if (grave)
 			Label(0, word, "#ISA_FC_UI_WARN");
+		else if (ISA_FC_Sensor.Now() - m_Avionics.m_fApOffAt < 2)
+			Label(0, word, "#ISA_FC_UI_AP_OFF");
 		if (m_Avionics.m_bFuelWarn)
 			Label(0, word - 0.9, "#ISA_FC_UI_FUEL");
 	}
@@ -1593,12 +1637,15 @@ class ISA_FC_Hud
 		float right = Math.Min(m_fSeenRight, Math.Atan2(m_fSideRight * divisor, 1) * degrees);
 		if (y == heldY && x >= left && x <= right)
 			return true;
-		float insetY = Math.Min(0.7, (high - low) * 0.5);
+		// Keep the constrained position continuous as the direction crosses the aperture edge.
+		float outside = Math.Max(Math.AbsFloat(y - heldY), Math.Max(left - x, x - right));
+		float inset = Math.Min(outside, 0.7);
+		float insetY = Math.Min(inset, (high - low) * 0.5);
 		y = Math.Clamp(y, low + insetY, high - insetY);
 		divisor = 1 - m_fGlassTilt * Slope(y);
 		left = Math.Max(m_fSeenLeft, Math.Atan2(m_fSideLeft * divisor, 1) * degrees);
 		right = Math.Min(m_fSeenRight, Math.Atan2(m_fSideRight * divisor, 1) * degrees);
-		float insetX = Math.Min(0.7, Math.Max(0, right - left) * 0.5);
+		float insetX = Math.Min(inset, Math.Max(0, right - left) * 0.5);
 		x = Math.Clamp(x, left + insetX, Math.Max(left + insetX, right - insetX));
 		return false;
 	}

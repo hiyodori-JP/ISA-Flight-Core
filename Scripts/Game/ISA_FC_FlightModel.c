@@ -11,6 +11,7 @@ class ISA_FC_FlightModel
 	protected float m_fRollCommand;
 
 	// sums of one step
+	protected vector m_vDeckVelocity;
 	protected vector m_vForce;
 	protected float m_fFriction = 1; // skin friction against sea level (ISA_FC_Math.Friction)
 	protected float m_fMomentPitch;
@@ -55,6 +56,9 @@ class ISA_FC_FlightModel
 	void Step(ISA_FC_State state, ISA_FC_Inputs inputs, ISA_FC_Environment environment, float dt)
 	{
 		float mass = Mass(state);
+		m_vDeckVelocity = environment.m_vDeckVelocity;
+		if (state.m_bCrashed)
+			m_vDeckVelocity = vector.Zero;
 		StepSystems(state, inputs, dt);
 		StepFold(state, inputs, environment.m_vDeckVelocity, dt);
 
@@ -156,17 +160,31 @@ class ISA_FC_FlightModel
 		}
 
 		// grip that works by sliding speed alone would let a braked aircraft creep: standing, it is held
-		if (state.m_bOnGround && inputs.m_bParkingBrake && !state.m_bCrashed && state.m_vVelocity.Length() < 0.3
-			&& state.m_fThrust < m_Data.m_Gear.m_fBrakeFriction * mass * ISA_FC_Math.GRAVITY * 0.5)
+		if (Parked(state, inputs, m_vDeckVelocity, mass))
 		{
-			state.m_vVelocity[0] = 0;
-			state.m_vVelocity[2] = 0;
+			state.m_vVelocity = Vector(m_vDeckVelocity[0], state.m_vVelocity[1], m_vDeckVelocity[2]);
 			state.m_fYawRate = 0;
 		}
+	}
 
-		// into the sea
-		if (!state.m_bCrashed && environment.m_bOverSea && state.m_vPosition[1] < environment.m_fSeaLevel + 0.3)
-			Crash(state, "into the sea");
+	bool Parked(ISA_FC_State state, ISA_FC_Inputs inputs, vector deck, float mass)
+	{
+		if (!state.m_bOnGround || !inputs.m_bParkingBrake || state.m_bCrashed)
+			return false;
+		vector relative = state.m_vVelocity;
+		// Keep the original settling test on fixed ground.
+		if (deck != vector.Zero)
+		{
+			relative = relative - deck;
+			relative[1] = 0;
+		}
+		return relative.Length() < 0.3 && state.m_fThrust < m_Data.m_Gear.m_fBrakeFriction * mass * ISA_FC_Math.GRAVITY * 0.5;
+	}
+
+	//! The aircraft component has confirmed the terrain sample at the integrated centre of gravity.
+	void CrashIntoSea(ISA_FC_State state, float surface, float seaLevel)
+	{
+		Crash(state, string.Format("into the sea (CG Y %1 m, terrain %2 m, sea level %3 m)", state.m_vPosition[1], surface, seaLevel));
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -212,10 +230,13 @@ class ISA_FC_FlightModel
 		state.m_fGear = ISA_FC_Math.Approach(state.m_fGear, gear, dt / Math.Max(0.1, m_Data.m_Gear.m_fRetractTime));
 
 		// the hook falls on its own, hydraulics or not. Up it only goes standing still, where a ground crew would stow it
+		float relativeSq = 0;
+		if (state.m_bOnGround)
+			relativeSq = (state.m_vVelocity - m_vDeckVelocity).LengthSq();
 		float hook = state.m_fHook;
 		if (inputs.m_bHook)
 			hook = 1;
-		else if (state.m_bOnGround && state.m_vVelocity.LengthSq() < 1)
+		else if (state.m_bOnGround && relativeSq < 1)
 			hook = 0;
 		state.m_fHook = ISA_FC_Math.Approach(state.m_fHook, hook, dt * 1.25);
 
@@ -232,7 +253,7 @@ class ISA_FC_FlightModel
 
 		// the canopy opens on the ground below taxiing speed; moving faster or in the air it shuts. Open or shut in 5 s
 		float canopy = 0;
-		if (inputs.m_bCanopy && state.m_bOnGround && !state.m_bCrashed && state.m_vVelocity.LengthSq() < 15 * 15)
+		if (inputs.m_bCanopy && state.m_bOnGround && !state.m_bCrashed && relativeSq < 15 * 15)
 			canopy = 1;
 		state.m_fCanopy = ISA_FC_Math.Approach(state.m_fCanopy, canopy, dt * 0.2);
 
@@ -616,6 +637,9 @@ class ISA_FC_FlightModel
 			return;
 
 		float wheelbase = gear.Wheelbase();
+		float groundSpeed = state.m_fSpeed;
+		if (m_vDeckVelocity != vector.Zero)
+			groundSpeed = (state.m_vVelocity - m_vDeckVelocity).Length();
 
 		float steered = 0;
 		bool holding = false;
@@ -638,6 +662,8 @@ class ISA_FC_FlightModel
 				state.m_iWheelContacts |= 1 << i;
 
 			vector velocity = state.PointVelocity(offset);
+			if (!state.m_bCrashed)
+				velocity = velocity - m_vDeckVelocity;
 			vector normal = contact.m_vNormal;
 			float sink = -vector.Dot(velocity, normal);
 			if (!m_aTouching[i] && sink > gear.m_fMaxSinkRate)
@@ -673,7 +699,7 @@ class ISA_FC_FlightModel
 			ISA_FC_Wheel wheel = gear.m_aWheels[i];
 			if (wheel.m_fSteer != 0 && !state.m_bCrashed)
 			{
-				float most = gear.SteeringLimit(wheel.m_fSteer, state.m_fSpeed, wheelbase);
+				float most = gear.SteeringLimit(wheel.m_fSteer, groundSpeed, wheelbase);
 				float angle = Math.Clamp(inputs.m_fYaw, -1, 1) * most;
 				vector turned = ahead * Math.Cos(angle) + aside * Math.Sin(angle);
 				aside = aside * Math.Cos(angle) - ahead * Math.Sin(angle);
@@ -709,7 +735,7 @@ class ISA_FC_FlightModel
 			ApplyAt(state, raised, aside * Math.Clamp(-slip * sideGrip, -sideLimit, sideLimit));
 		}
 
-		if (holding && state.m_fSpeed > 0.5)
+		if (holding && groundSpeed > 0.5)
 			m_fMomentYaw += (steered - state.m_fYawRate) * gear.m_fYawHold * m_Data.m_Mass.m_fInertiaYaw;
 	}
 
@@ -741,6 +767,8 @@ class ISA_FC_FlightModel
 				continue;
 
 			vector velocity = state.PointVelocity(offset);
+			if (!state.m_bCrashed)
+				velocity = velocity - m_vDeckVelocity;
 			vector normal = contact.m_vNormal;
 			float sink = -vector.Dot(velocity, normal);
 			vector sliding = velocity + normal * sink;

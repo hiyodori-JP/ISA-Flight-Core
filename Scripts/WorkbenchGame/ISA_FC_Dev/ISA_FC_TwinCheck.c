@@ -139,6 +139,74 @@ class ISA_FC_TwinTests
 		Check(!ISA_FC_WingFoldComponent.Valid(-1) && !ISA_FC_WingFoldComponent.Valid(512), "invalid fold refused");
 	}
 
+	protected void CheckDeck(ISA_FC_AircraftData data)
+	{
+		ISA_FC_FlightModel model = new ISA_FC_FlightModel(data);
+		ISA_FC_State s = new ISA_FC_State();
+		ISA_FC_Inputs input = new ISA_FC_Inputs();
+		ISA_FC_Environment ground = new ISA_FC_Environment();
+		input.m_bParkingBrake = true;
+		s.m_fFuel = 1000;
+		// A single level plane at y = 0, with the struts already loaded.
+		vector nose = model.WheelOffset(0);
+		float height = -nose[1] - data.m_Gear.m_fStaticCompression;
+		s.m_vPosition = Vector(0, height, 0);
+		for (int w = 0; w < data.m_Gear.m_aWheels.Count(); w++)
+		{
+			ISA_FC_Contact wheel = new ISA_FC_Contact();
+			wheel.m_bValid = true;
+			ground.m_aWheels.Insert(wheel);
+		}
+		for (int p = 0; p < data.m_Structure.m_aPoints.Count(); p++)
+		{
+			ISA_FC_Contact point = new ISA_FC_Contact();
+			point.m_bValid = true;
+			ground.m_aPoints.Insert(point);
+		}
+
+		float dt = ISA_FC_FlightModel.STEP;
+		bool stopped = true;
+		for (int i = 0; i < 360; i++)
+		{
+			model.Step(s, input, ground, dt);
+			if (!s.m_bOnGround || s.m_bCrashed || s.m_vVelocity.LengthSq() > 0.0001)
+				stopped = false;
+		}
+		Check(stopped, "parking on fixed ground");
+
+		ground.m_vDeckVelocity = Vector(0, 0, 8);
+		for (int j = 0; j < 600; j++)
+			model.Step(s, input, ground, dt);
+		bool caught = vector.DistanceSq(s.m_vVelocity, ground.m_vDeckVelocity) < 0.01;
+		Check(s.m_bOnGround && !s.m_bCrashed && caught, "brakes catch the moving deck");
+
+		bool held = true;
+		for (int k = 0; k < 240; k++)
+		{
+			model.Step(s, input, ground, dt);
+			if (!s.m_bOnGround || s.m_bCrashed || s.m_vVelocity[0] != 0 || s.m_vVelocity[2] != 8)
+				held = false;
+		}
+		Check(held, "parking holds at deck speed");
+		s.m_bFolds = true;
+		s.m_fRpm = 0.7;
+		input.m_bFold = true;
+		model.Step(s, input, ground, dt);
+		Check(s.m_fFold > 0, "wings fold while parked at deck speed");
+
+		s.m_vVelocity = Vector(1, 2, 11);
+		s.m_fSpeed = 12;
+		s.m_bOnGround = true;
+		Check(s.DeckRelativeVelocity() == s.m_vVelocity, "fixed ground keeps world velocity");
+		Check(s.RollingSpeed() == s.m_fSpeed, "fixed ground keeps sampled speed");
+		s.m_vDeckVelocity = s.m_vVelocity;
+		Check(s.DeckRelativeVelocity() == vector.Zero && s.RollingSpeed() == 0, "parked on a moving deck");
+		s.m_vDeckVelocity = Vector(0, 1, 8);
+		Check(s.DeckRelativeVelocity() == Vector(1, 1, 3), "ground velocity relative to the deck");
+		s.m_bOnGround = false;
+		Check(s.DeckRelativeVelocity() == s.m_vVelocity, "ignore the deck in flight");
+	}
+
 	protected void CheckFlight(ISA_FC_AircraftData data)
 	{
 		ISA_FC_State flight = new ISA_FC_State();
@@ -536,6 +604,7 @@ class ISA_FC_TwinTests
 		CheckControls(data);
 		CheckFlight(data);
 		CheckFold(data);
+		CheckDeck(data);
 		CheckSound(d);
 		PrintFormat("ISA_FC_TWIN %1 checks=%2 failed=%3", data.m_sName, m_iChecks, m_iFailures);
 	}

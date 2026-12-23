@@ -302,7 +302,10 @@ class ISA_FC_Airframe
 				angle += m_aRoll[i];
 			}
 			if (part.m_fSteer != 0 && state.m_bOnGround && !state.m_bCrashed && state.m_fGear >= 0.95)
-				angle += Math.Clamp(inputs.m_fYaw, -1, 1) * gear.SteeringLimit(part.m_fSteer, state.m_fSpeed, gear.Wheelbase()) * Math.RAD2DEG;
+			{
+				float limit = gear.SteeringLimit(part.m_fSteer, state.RollingSpeed(), gear.Wheelbase());
+				angle += Math.Clamp(inputs.m_fYaw, -1, 1) * limit * Math.RAD2DEG;
+			}
 			float lift = 0;
 			if (part.m_bGear && part.m_fRetract != 0 && part.m_iParent < 0 && state.m_fGear > 0.95)
 				lift = Given(owner, gear, environment, part);
@@ -335,7 +338,7 @@ class ISA_FC_Airframe
 	protected void Roll(int i, ISA_FC_PartData part, ISA_FC_State state, float dt)
 	{
 		if (state.m_bOnGround)
-			m_aRate[i] = vector.Dot(state.m_vVelocity, state.m_vForward) / part.m_fSpin * Math.RAD2DEG;
+			m_aRate[i] = vector.Dot(state.DeckRelativeVelocity(), state.m_vForward) / part.m_fSpin * Math.RAD2DEG;
 		else
 			m_aRate[i] = ISA_FC_Math.Approach(m_aRate[i], 0, 4000 * dt);
 		// faster than this the eye reads it as standing or running backwards

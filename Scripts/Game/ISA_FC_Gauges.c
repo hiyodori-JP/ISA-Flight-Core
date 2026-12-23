@@ -41,6 +41,7 @@ class ISA_FC_Gauges
 {
 	protected ISA_FC_CockpitData m_Data;
 	protected ref array<IEntity> m_aModels = {};
+	protected bool m_bEngineReadoutsVisible = true;
 
 	//------------------------------------------------------------------------------------------------
 	void ISA_FC_Gauges(IEntity owner, ISA_FC_CockpitData data)
@@ -95,6 +96,30 @@ class ISA_FC_Gauges
 			}
 			model.SetLocalTransform(mat);
 			model.Update();
+		}
+	}
+
+	void ShowEngineReadouts(bool visible)
+	{
+		if (m_bEngineReadoutsVisible == visible)
+			return;
+		m_bEngineReadoutsVisible = visible;
+		for (int i = 0; i < m_aModels.Count(); i++)
+		{
+			IEntity model = m_aModels[i];
+			if (!model)
+				continue;
+			foreach (ISA_FC_GaugeTerm term : m_Data.m_aGauges[i].m_aTerms)
+			{
+				int value = term.m_iValue;
+				if (value != ISA_FC_EGauge.RPM && (value < ISA_FC_EGauge.FUEL_FR || value > ISA_FC_EGauge.FUEL_100000))
+					continue;
+				if (visible)
+					model.SetFlags(EntityFlags.VISIBLE, true);
+				else
+					model.ClearFlags(EntityFlags.VISIBLE, true);
+				break;
+			}
 		}
 	}
 

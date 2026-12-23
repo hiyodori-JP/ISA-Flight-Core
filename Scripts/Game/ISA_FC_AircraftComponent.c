@@ -41,6 +41,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected static const int FLAG_DISPLAY_OFF = 1073741824;
 
 	protected static const float SEND_TIME = 0.05;    // [s] between the states sent
+	protected static const float APPROACH_SEND_MS = 50.0;
 	protected static const float APPROACH_TIMEOUT_MS = 1000.0;
 
 	// damage: below these shares of the hit points she smokes, then burns until she blows up
@@ -54,6 +55,9 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected static const float SILENCE = 2;         // [s] without word from the pilot, the server takes over
 	protected static const float SNAP = 50;           // [m] a copy this far off jumps instead of gliding
 	protected static const float LONGEST = 0.1;       // [s] longest frame simulated
+	protected static const int PLACEMENT_RETRIES = 120;
+	protected static const float PLACEMENT_PITCH_LIMIT = 50;
+	protected static const float PLACEMENT_ROLL_LIMIT = 60;
 
 	protected ref ISA_FC_AircraftData m_Data;
 	protected ref ISA_FC_FlightModel m_Model;
@@ -63,12 +67,24 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected IEntity m_Deck;                              // what the wheels stood on a frame ago
 	protected vector m_vOnDeck;                            // where on it she was
 	protected vector m_vDeckPoint;                         // and where that was in the world
+	protected float m_fDeckProbeWait; // [s] until a copy checks one wheel again
+	protected vector m_vDeckSpeed;
+	protected bool m_bDeckMeasured;
+	protected bool m_bAnchored;
+	protected vector m_vAnchor;
+	protected vector m_vAnchorForward;
+	protected vector m_vAnchorUp;
+	protected bool m_bDeckMoved;
+	protected vector m_vHeadingStart;
+	protected vector m_vLastParked;
+	protected bool m_bCarried;
 	protected ref ISA_FC_Inputs m_Inputs = new ISA_FC_Inputs();
 	protected bool m_bCarrierLaunchBarModel;
 	protected ref ISA_FC_Environment m_Environment = new ISA_FC_Environment();
 	protected ref array<IEntity> m_aOwn = {};      // what the rays pass by (Own)
 	protected float m_fOwnTime = -10000;           // [ms] when it was gathered
 	protected ref ISA_FC_PilotController m_Controller;
+	protected ref ISA_FC_OwnBody m_ObserverBody;
 	protected ref ISA_FC_Cockpit m_ObserverPanel;
 	protected ref ISA_FC_ObserverPanel m_ObserverControls;
 	protected BaseCompartmentSlot m_ObserverSlot;
@@ -76,8 +92,13 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected bool m_bSoloRear;
 	protected ref array<int> m_aSwitchStates = {};
 	protected ref ISA_FC_Avionics m_Avionics;
+	[RplProp()]
+	protected int m_iAutopilotMode = 1;
+	protected int m_iLastReportedAutopilot = 1;
+	protected IEntity m_AutopilotPilot;
 
 	protected float m_fApproachExpiresAt;
+	protected float m_fNextApproachSend;
 	protected float m_fApproachVerticalDevDeg;
 	protected float m_fApproachLateralDevDeg;
 	protected ISA_FC_ApproachClearance m_eApproachClearance;
@@ -97,6 +118,13 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected float m_fMovementWait;
 	protected vector m_vSetPosition;      // where the script last put the entity
 	protected bool m_bPlaced;
+	protected string m_sPlacementSource;
+	protected int m_iPlacementRetries;
+	protected int m_iPlacementFrame;
+	protected bool m_bPlacementLogged;
+	protected bool m_bPlacementCandidate;
+	protected IEntity m_PlacementParent;
+	protected vector m_aPlacementLocal[4];
 	protected float m_fMovedAt = -100;    // [s] when she was last put elsewhere from outside (Game Master)
 	protected vector m_vMovedTo;
 	protected static const float MOVED_HOLD = 1.5;   // [s] after that, word of her old place is not believed
@@ -160,10 +188,15 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			return;
 		if (clearance < ISA_FC_ApproachClearance.NONE || clearance > ISA_FC_ApproachClearance.WAVE_OFF)
 			clearance = ISA_FC_ApproachClearance.NONE;
+		float now = GetOwner().GetWorld().GetWorldTime();
+		bool urgent = m_fApproachExpiresAt <= now || clearance != m_eApproachClearance || waveOffLit != m_bApproachWaveOffLit;
+		ApplyApproachGuidance(verticalDevDeg, lateralDevDeg, clearance, waveOffLit, now);
+		// The server still updates every sample. Send continuous deviations at the motion packet cadence.
+		if (!m_Rpl || (!urgent && now < m_fNextApproachSend))
+			return;
+		m_fNextApproachSend = now + APPROACH_SEND_MS;
 		m_iApproachSequence++;
-		ApplyApproachGuidance(verticalDevDeg, lateralDevDeg, clearance, waveOffLit);
-		if (m_Rpl)
-			Rpc(RpcDo_ApproachGuidance, m_iApproachSequence, verticalDevDeg, lateralDevDeg, clearance, waveOffLit);
+		Rpc(RpcDo_ApproachGuidance, m_iApproachSequence, verticalDevDeg, lateralDevDeg, clearance, waveOffLit);
 	}
 
 	//! Authority only. Invalidate the current sample immediately.
@@ -202,13 +235,13 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		return m_bApproachWaveOffLit;
 	}
 
-	protected void ApplyApproachGuidance(float verticalDevDeg, float lateralDevDeg, int clearance, bool waveOffLit)
+	protected void ApplyApproachGuidance(float verticalDevDeg, float lateralDevDeg, int clearance, bool waveOffLit, float now)
 	{
 		m_fApproachVerticalDevDeg = verticalDevDeg;
 		m_fApproachLateralDevDeg = lateralDevDeg;
 		m_eApproachClearance = clearance;
 		m_bApproachWaveOffLit = waveOffLit;
-		m_fApproachExpiresAt = GetOwner().GetWorld().GetWorldTime() + APPROACH_TIMEOUT_MS;
+		m_fApproachExpiresAt = now + APPROACH_TIMEOUT_MS;
 	}
 
 	// Sequence both channels so a late sample cannot undo a clear, or an old clear undo a new sample.
@@ -218,7 +251,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		if (sequence <= m_iApproachSequence)
 			return;
 		m_iApproachSequence = sequence;
-		ApplyApproachGuidance(verticalDevDeg, lateralDevDeg, clearance, waveOffLit);
+		ApplyApproachGuidance(verticalDevDeg, lateralDevDeg, clearance, waveOffLit, GetOwner().GetWorld().GetWorldTime());
 	}
 
 	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
@@ -315,8 +348,12 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		PrintFormat("[ISA_FC] aircraft at %1 gets no frame events (initialised %2): running it from the call queue",
 			owner.GetOrigin(), m_Model != null);
 		if (!m_Model)
-			EOnInit(owner);
-		m_fDriven = owner.GetWorld().GetWorldTime();
+			InitAircraft(owner, "Awaken");
+		else if (m_sPlacementSource.IsEmpty())
+			BeginPlacement(owner, "Awaken");
+		BaseWorld world = owner.GetWorld();
+		if (world)
+			m_fDriven = world.GetWorldTime();
 		GetGame().GetCallqueue().CallLater(Drive, 0, true);
 	}
 
@@ -329,7 +366,10 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			GetGame().GetCallqueue().Remove(Drive);
 			return;
 		}
-		float now = owner.GetWorld().GetWorldTime();
+		BaseWorld world = owner.GetWorld();
+		if (!world)
+			return;
+		float now = world.GetWorldTime();
 		float timeSlice = Math.Min((now - m_fDriven) * 0.001, 0.1);
 		if (timeSlice <= 0)
 			return;
@@ -343,7 +383,12 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//------------------------------------------------------------------------------------------------
 	override void EOnInit(IEntity owner)
 	{
-		if (!m_Data || !GetGame().InPlayMode())
+		InitAircraft(owner, "EOnInit");
+	}
+
+	protected void InitAircraft(IEntity owner, string placementSource)
+	{
+		if (m_Model || !m_Data || !GetGame().InPlayMode())
 			return;
 
 		m_Rpl = RplComponent.Cast(owner.FindComponent(RplComponent));
@@ -379,7 +424,10 @@ class ISA_FC_AircraftComponent : ScriptComponent
 
 		// a state that came with the replication is kept
 		if (!m_bHasTarget)
+		{
 			m_State.m_fFuel = m_Data.m_Mass.m_fFuelCapacity;
+			m_State.InitSweep(m_Data.m_Aero);
+		}
 		bool clickable = m_Data.HasClickableCockpit();
 		if (clickable)
 		{
@@ -406,18 +454,12 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		}
 		if (m_Data.m_Combat || m_Data.m_bEcmToggle)
 			m_Rwr = new ISA_FC_Rwr();
-		if (!clickable && !m_bHasTarget)
-		{
-			m_State.m_bPanelOff = true;
-			if (m_State.m_Twin)
-				m_State.m_Twin.SetKeyboardPower(m_State, false);
-		}
-		ReadTransform(owner);
-		m_vSetPosition = owner.GetOrigin();
-		m_bPlaced = true;
+		BeginPlacement(owner, placementSource);
 
 		BuildBody(owner);
 		RegisterSignals();
+		if (m_Data.m_Aero.m_bSpawnSwept)
+			ShowParts(owner);
 		if (!System.IsConsoleApp())
 		{
 			m_Audio = new ISA_FC_Audio(owner);
@@ -441,6 +483,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		if (m_Controller)
 			m_Controller.Deactivate();
 		m_Controller = null;
+		if (m_ObserverBody)
+			m_ObserverBody.Show();
 		CloseObserverPanel();
 		if (m_Audio)
 			m_Audio.Stop();
@@ -564,9 +608,18 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			return;
 		if (!m_bDriving)
 			m_bEvents = true;
+		if (!m_sPlacementSource.IsEmpty() && !ConfirmPlacement(owner))
+			return;
 
 		IEntity pilot = GetPilot();
 		bool mine = IsLocalPilot(pilot);
+		bool server = IsServer();
+		if ((server || mine) && Displaced(owner))
+		{
+			Relocate(owner);
+			return;
+		}
+		bool localObserver = false;
 		if (m_ObserverSlot && !System.IsConsoleApp())
 		{
 			IEntity passenger = m_ObserverSlot.GetOccupant();
@@ -575,11 +628,24 @@ class ISA_FC_AircraftComponent : ScriptComponent
 				CloseObserverPanel();
 			if (!mine)
 			{
-				if (IsLocalPilot(passenger)) OpenObserverPanel();
+				localObserver = IsLocalPilot(passenger);
+				if (localObserver) OpenObserverPanel();
 				else if (m_ObserverPanel) CloseObserverPanel();
 			}
 		}
+		// Restore the old seat's visibility before the new seat hides the body.
+		if (!localObserver && m_ObserverBody)
+		{
+			m_ObserverBody.Show();
+			m_ObserverBody = null;
+		}
 		UpdateController(mine);
+		if (localObserver)
+		{
+			if (!m_ObserverBody)
+				m_ObserverBody = new ISA_FC_OwnBody();
+			m_ObserverBody.Update();
+		}
 
 		// One physical occupant owns this hold, also when looking through the other seat.
 		if (mine || (m_ObserverSlot && IsLocalPilot(m_ObserverSlot.GetOccupant())))
@@ -590,7 +656,6 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		else
 			m_SeatInput = null;
 
-		bool server = IsServer();
 		bool simulates = mine;
 		if (server && !mine)
 		{
@@ -608,8 +673,15 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		if (m_bShotDown)
 			m_State.m_bCrashed = true;
 
+		if (server && m_iAutopilotMode != 1 && (!pilot || pilot != m_AutopilotPilot))
+			ServerAutopilotMode(1);
 		if (m_Controller)
+		{
 			m_Controller.Update(timeSlice);
+			ReportAutopilotMode(m_Controller.AutopilotMode());
+		}
+		else if (m_State.m_Twin)
+			m_State.m_Twin.m_bAutopilot = m_iAutopilotMode != 1;
 
 		if (server && m_Rwr && pilot)
 			Scan(owner, pilot, timeSlice);
@@ -617,26 +689,22 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		if (m_bStoresDirty)
 			ShowStores(owner);
 
-		// the server has her placed elsewhere, as by the Game Master, whoever flies her: that is where she is now,
-		// on every machine, the pilot's own included
-		if (server && Displaced(owner))
-		{
-			Relocate(owner);
-			Rpc(RpcDo_Moved, m_State.m_vPosition, m_State.m_vVelocity, m_State.m_vForward, m_State.m_vUp);
-		}
-
 		if (simulates)
 		{
 			m_bHasTarget = false;
+			m_fDeckProbeWait = 0;
 			Simulate(owner, pilot, timeSlice);
 		}
 		else
 		{
 			Follow(owner, timeSlice);
 			Derive(owner, timeSlice);
+			m_bAnchored = false;
+			// A carrier may override Follow without calling the base method.
+			FollowRemoteDeck(owner, pilot, timeSlice);
 		}
 
-		if (mine && m_Avionics && (m_ObserverSlot || !m_Data.HasClickableCockpit()))
+		if (mine && m_Avionics)
 			m_State.m_bPanelOff = !m_Avionics.m_bMfdPower;
 		Send(owner, mine, simulates, timeSlice);
 		PublishSignals();
@@ -707,6 +775,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! The instruments are drawn after everything has moved
 	override void EOnPostFrame(IEntity owner, float timeSlice)
 	{
+		if (!m_sPlacementSource.IsEmpty())
+			return;
 		if (m_Controller)
 			m_Controller.DrawInstruments();
 		if (m_ObserverControls)
@@ -742,6 +812,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	{
 		if (mine && !m_Controller)
 		{
+			m_iLastReportedAutopilot = 1;
 			m_Controller = new ISA_FC_PilotController(this);
 			m_Controller.Activate();
 		}
@@ -872,11 +943,40 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	{
 		if (!m_Avionics)
 			m_Avionics = new ISA_FC_Avionics(GetOwner().GetOrigin(), m_Data.m_Fx.m_fBingoFuel * ISA_FC_Avionics.POUNDS,
-				m_Data.HasClickableCockpit() || m_State.m_bKeyboardPower);
+				m_State.m_bKeyboardPower);
 		return m_Avionics;
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! The pilot runs the flight controls locally; the server owns the shared AP mode.
+	protected void ReportAutopilotMode(int mode)
+	{
+		if (mode == m_iLastReportedAutopilot)
+			return;
+		if (IsServer())
+			ServerAutopilotMode(mode);
+		else
+		{
+			SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+			if (!controller || !m_Rpl)
+				return;
+			controller.ISA_FC_SendAutopilotMode(m_Rpl.Id(), mode);
+		}
+		m_iLastReportedAutopilot = mode;
+	}
+
+	void ServerAutopilotMode(int mode)
+	{
+		if (!IsServer() || mode < 0 || mode > 2)
+			return;
+		m_AutopilotPilot = GetPilot();
+		if (mode == m_iAutopilotMode)
+			return;
+		m_iAutopilotMode = mode;
+		if (m_Rpl)
+			Replication.BumpMe();
+	}
+
 	//! Switches: from the keys of the local pilot
 	//! The throttle over its stop: CUTOFF to IDLE and back. A running engine is shut down only with the lever at idle
 	void ThrottleDetent()
@@ -935,9 +1035,17 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//------------------------------------------------------------------------------------------------
 	protected void Simulate(IEntity owner, IEntity pilot, float timeSlice)
 	{
-		// put elsewhere from outside, as by the Game Master: take that place
-		if (Displaced(owner))
-			Relocate(owner);
+		m_bCarried = false;
+		if (m_State.m_bCrashed)
+			ResetDeck();
+		if (m_bAnchored)
+		{
+			// A hold can move the state between frames.
+			if (vector.DistanceSq(m_State.m_vPosition, m_vLastParked) > 0.0025)
+				m_bAnchored = false;
+			if (!m_bAnchored || !m_Deck || m_Deck.IsDeleted())
+				m_fStill = 0;
+		}
 
 		// parked, cold and nobody aboard: nothing to compute
 		// a canopy still on its way is not at rest: it would stop half open, or never start to move. A wreck's stays put
@@ -945,26 +1053,37 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		if (m_Inputs.m_bCanopy)
 			canopy = 1;
 		bool canopyMoving = !m_State.m_bCrashed && Math.AbsFloat(m_State.m_fCanopy - canopy) > 0.001;
-		if (!pilot && !canopyMoving && m_State.m_eEngine == ISA_FC_EEngineState.OFF && m_State.m_bOnGround && m_State.m_vVelocity.LengthSq() < 0.01)
+		vector relative = m_State.DeckRelativeVelocity();
+		if (!pilot && !canopyMoving && m_State.m_eEngine == ISA_FC_EEngineState.OFF && m_State.m_bOnGround && relative.LengthSq() < 0.01)
 			m_fStill += timeSlice;
 		else
 			m_fStill = 0;
 		if (m_fStill > 3)
 		{
+			if (m_Deck && !m_State.m_bCrashed)
+			{
+				MeasureDeck(m_Deck, timeSlice);
+				if (m_bAnchored && CarryOnDeck(owner))
+					return;
+				if (!m_bAnchored)
+					m_fStill = 0;
+			}
 			m_State.m_vVelocity = vector.Zero;
 			m_vSetPosition = owner.GetOrigin();
 			return;
 		}
 
-		vector before = m_State.m_vPosition;
 		SampleGround(owner, pilot);
-		if (m_State.m_bFolds)
-			FollowDeck(timeSlice);
+		FollowDeck(timeSlice);
+		AlignOnDeck();
+		vector before = m_State.m_vPosition;
+		BaseWorld world = owner.GetWorld();
 
 		m_fRest = Math.Min(m_fRest + timeSlice, LONGEST);
 		while (m_fRest >= ISA_FC_FlightModel.STEP)
 		{
 			m_Model.Step(m_State, m_Inputs, m_Environment, ISA_FC_FlightModel.STEP);
+			CheckSeaImpact(world);
 			vector velocity = ConstrainFlightVelocity(m_State.m_vVelocity, ISA_FC_FlightModel.STEP);
 			if (velocity != m_State.m_vVelocity)
 			{
@@ -978,7 +1097,19 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		if (!m_State.m_bCrashed)
 			SweepAirframe(owner, pilot, before);
 
+		// The fixed steps have advanced past the deck's current pose.
+		if (m_bAnchored && m_Deck && m_Environment.m_vDeckVelocity != vector.Zero)
+		{
+			if (m_Model.Parked(m_State, m_Inputs, m_Environment.m_vDeckVelocity, m_Model.Mass(m_State)))
+				MatchDeckPose(true);
+			else
+				m_bAnchored = false;
+		}
 		WriteTransform(owner);
+		m_vLastParked = m_State.m_vPosition;
+		// Keep a pose for sleep even if she coasted to a stop without brakes.
+		if (m_fStill > 0 && m_Deck && !m_bAnchored && !m_State.m_bCrashed)
+			RecordDeckPose();
 	}
 
 	protected vector ConstrainFlightVelocity(vector velocity, float dt)
@@ -994,27 +1125,88 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		vector position = m_State.m_vPosition;
 		m_Environment.m_fSeaLevel = 0;
 		m_Environment.m_bOverSea = false;
-		float surface = world.GetSurfaceY(position[0], position[2]);
-		m_Environment.m_fGroundHeight = surface;
+		float surface;
+		bool sampled = TrySurfaceAt(world, position, surface);
+		m_Environment.m_fGroundHeight = -float.MAX;
+		if (sampled)
+			m_Environment.m_fGroundHeight = surface;
 		if (world.IsOcean())
 		{
 			float sea = world.GetOceanBaseHeight();
-			m_Environment.m_fSeaLevel = sea;
-			if (surface < sea - 0.5)
+			if (IsFiniteValue(sea))
 			{
-				m_Environment.m_bOverSea = true;
-				m_Environment.m_fGroundHeight = sea;
+				m_Environment.m_fSeaLevel = sea;
+				if (sampled && surface < sea - 0.5)
+				{
+					m_Environment.m_bOverSea = HasSeabedAt(world, position, surface, sea);
+					m_Environment.m_fGroundHeight = -float.MAX;
+					if (m_Environment.m_bOverSea)
+						m_Environment.m_fGroundHeight = sea;
+				}
 			}
 		}
 
 		// high up nothing can be touched but what the sweep finds
-		bool near = position[1] - surface < 150;
-		array<IEntity> exclude = Own(owner, pilot);
+		if (sampled && position[1] - surface >= 150)
+		{
+			foreach (ISA_FC_Contact wheel : m_Environment.m_aWheels)
+				wheel.m_bValid = false;
+			foreach (ISA_FC_Contact point : m_Environment.m_aPoints)
+				point.m_bValid = false;
+			return;
+		}
 
-		for (int i = 0; i < m_Environment.m_aWheels.Count(); i++)
-			Probe(world, exclude, position + m_State.Turned(m_Model.WheelOffset(i)), near, m_Environment.m_aWheels[i]);
+		SampleWheels(owner, pilot);
 		for (int p = 0; p < m_Environment.m_aPoints.Count(); p++)
-			Probe(world, exclude, position + m_State.Turned(m_Model.PointOffset(p)), near, m_Environment.m_aPoints[p]);
+			Probe(world, owner, pilot, position + m_State.Turned(m_Model.PointOffset(p)), m_Environment.m_aPoints[p]);
+	}
+
+	protected void SampleWheels(IEntity owner, IEntity pilot)
+	{
+		BaseWorld world = owner.GetWorld();
+		for (int i = 0; i < m_Environment.m_aWheels.Count(); i++)
+			Probe(world, owner, pilot, m_State.m_vPosition + m_State.Turned(m_Model.WheelOffset(i)), m_Environment.m_aWheels[i]);
+	}
+
+	protected bool TrySurfaceAt(BaseWorld world, vector position, out float surface)
+	{
+		if (!world || !IsFiniteVector(position))
+			return false;
+		vector mins, maxs;
+		world.GetBoundBox(mins, maxs);
+		if (!IsFiniteVector(mins) || !IsFiniteVector(maxs) || !InHorizontalBounds(position, mins, maxs))
+			return false;
+		surface = world.GetSurfaceY(position[0], position[2]);
+		return IsFiniteValue(surface);
+	}
+
+	//! GetSurfaceY alone cannot distinguish a loaded seabed from a fallback height.
+	protected bool HasSeabedAt(BaseWorld world, vector position, float surface, float sea)
+	{
+		float reach = 8;
+		float startY = surface + reach;
+		float endY = surface - reach;
+		if (startY <= endY)
+			return false;
+		TraceParam trace = new TraceParam();
+		trace.Flags = TraceFlags.WORLD;
+		trace.LayerMask = EPhysicsLayerPresets.Projectile;
+		trace.Start = Vector(position[0], startY, position[2]);
+		trace.End = Vector(position[0], endY, position[2]);
+		float share = world.TraceMove(trace, null);
+		return share >= 0 && share < 1 && startY + (endY - startY) * share < sea;
+	}
+
+	protected void CheckSeaImpact(BaseWorld world)
+	{
+		vector position = m_State.m_vPosition;
+		float sea = m_Environment.m_fSeaLevel;
+		if (m_State.m_bCrashed || !m_Environment.m_bOverSea || !(position[1] < sea + 0.3))
+			return;
+		// The centre of gravity can cross a shoreline or a terrain boundary during the step.
+		float surface;
+		if (TrySurfaceAt(world, position, surface) && surface < sea - 0.5 && HasSeabedAt(world, position, surface, sea))
+			m_Model.CrashIntoSea(m_State, surface, sea);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -1025,39 +1217,197 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		IEntity deck = null;
 		foreach (ISA_FC_Contact wheel : m_Environment.m_aWheels)
 		{
-			if (!wheel.m_bValid || !wheel.m_Under)
+			if (!wheel.m_bValid || !wheel.m_Under || wheel.m_Under.IsDeleted())
 				continue;
 			deck = wheel.m_Under.GetRootParent();
 			break;
 		}
-		vector moving = vector.Zero;
-		if (deck && deck == m_Deck && timeSlice > 0)
-			moving = (deck.CoordToParent(m_vOnDeck) - m_vDeckPoint) * (1 / timeSlice);
-		if (deck != m_Deck)
-			m_Environment.m_vDeckVelocity = vector.Zero;
-		for (int i = 0; i < 3; i++)
-			m_Environment.m_vDeckVelocity[i] = ISA_FC_Math.Lag(m_Environment.m_vDeckVelocity[i], moving[i], 0.5, timeSlice);
-		m_Deck = deck;
-		if (!deck)
+		MeasureDeck(deck, timeSlice);
+	}
+
+	//! Copies only sample the surface. Follow owns the position and attitude.
+	protected void FollowRemoteDeck(IEntity owner, IEntity pilot, float timeSlice)
+	{
+		if (!m_State.m_bOnGround || m_State.m_bCrashed || m_Environment.m_aWheels.IsEmpty())
+		{
+			m_fDeckProbeWait = 0;
+			ResetDeck();
 			return;
-		m_vDeckPoint = m_State.m_vPosition;
-		m_vOnDeck = deck.CoordToLocal(m_vDeckPoint);
+		}
+
+		m_fDeckProbeWait -= timeSlice;
+		if (m_State.m_vVelocity.LengthSq() <= 0.09)
+		{
+			ResetDeck();
+			return;
+		}
+
+		IEntity deck = m_Deck;
+		if (m_fDeckProbeWait <= 0)
+		{
+			m_fDeckProbeWait = 0.5;
+			int wheel = 0;
+			for (int i = 0; i < m_Environment.m_aWheels.Count(); i++)
+			{
+				if (IsWheelTouching(i))
+				{
+					wheel = i;
+					break;
+				}
+			}
+			ISA_FC_Contact contact = new ISA_FC_Contact();
+			vector point = m_State.m_vPosition + m_State.Turned(m_Model.WheelOffset(wheel));
+			Probe(owner.GetWorld(), owner, pilot, point, contact);
+			deck = null;
+			if (contact.m_bValid && contact.m_Under && !contact.m_Under.IsDeleted())
+				deck = contact.m_Under.GetRootParent();
+		}
+		MeasureDeck(deck, timeSlice);
+	}
+
+	protected void SetDeckVelocity(vector velocity)
+	{
+		m_Environment.m_vDeckVelocity = velocity;
+		m_State.m_vDeckVelocity = velocity;
+	}
+
+	protected void ResetDeck()
+	{
+		m_Deck = null;
+		m_bAnchored = false;
+		m_bDeckMeasured = false;
+		m_bDeckMoved = false;
+		m_vDeckSpeed = vector.Zero;
+		SetDeckVelocity(vector.Zero);
+	}
+
+	protected void MeasureDeck(IEntity deck, float timeSlice)
+	{
+		if (!deck || deck.IsDeleted() || m_State.m_bCrashed)
+		{
+			ResetDeck();
+			return;
+		}
+
+		if (deck != m_Deck)
+			ResetDeck();
+		else if (timeSlice > 0)
+		{
+			vector travel = deck.CoordToParent(m_vOnDeck) - m_vDeckPoint;
+			if (travel.LengthSq() > 25)
+				ResetDeck();
+			else
+			{
+				if (travel != vector.Zero)
+					m_bDeckMoved = true;
+				vector moving = travel * (1 / timeSlice);
+				vector speed = moving;
+				if (m_bDeckMeasured)
+				{
+					for (int i = 0; i < 3; i++)
+						speed[i] = ISA_FC_Math.Lag(m_vDeckSpeed[i], moving[i], 0.5, timeSlice);
+				}
+				m_bDeckMeasured = true;
+				m_vDeckSpeed = speed;
+				if (speed.Length() < 0.1)
+					speed = vector.Zero;
+				SetDeckVelocity(speed);
+			}
+		}
+		m_Deck = deck;
+		m_vOnDeck = deck.CoordToLocal(m_State.m_vPosition);
+		// Compare the same round trip at both ends, even far from the world origin.
+		m_vDeckPoint = deck.CoordToParent(m_vOnDeck);
+	}
+
+	protected void RecordDeckPose()
+	{
+		m_vAnchor = m_Deck.CoordToLocal(m_State.m_vPosition);
+		m_vAnchorForward = m_Deck.VectorToLocal(m_State.m_vForward);
+		m_vAnchorUp = m_Deck.VectorToLocal(m_State.m_vUp);
+		m_bDeckMoved = false;
+		m_vHeadingStart = m_Deck.VectorToParent(m_vAnchorForward);
+		m_bAnchored = true;
+	}
+
+	//! Only the horizontal position and heading follow the deck. The struts settle the rest.
+	protected void AlignOnDeck()
+	{
+		if (!m_Deck || !m_Model.Parked(m_State, m_Inputs, m_Environment.m_vDeckVelocity, m_Model.Mass(m_State)))
+		{
+			m_bAnchored = false;
+			return;
+		}
+		if (!m_bAnchored)
+		{
+			RecordDeckPose();
+			return;
+		}
+
+		MatchDeckPose(false);
+	}
+
+	protected void MatchDeckPose(bool exact)
+	{
+		vector heading = m_Deck.VectorToParent(m_vAnchorForward);
+		if (heading != m_vHeadingStart)
+			m_bDeckMoved = true;
+		if (!exact && !m_bDeckMoved)
+			return;
+		vector target = m_Deck.CoordToParent(m_vAnchor);
+		vector gap = target - m_State.m_vPosition;
+		gap[1] = 0;
+		if (exact || gap.LengthSq() > 0.0004)
+			m_State.m_vPosition = Vector(target[0], m_State.m_vPosition[1], target[2]);
+
+		vector forward = m_State.m_vForward;
+		float cross = forward[2] * heading[0] - forward[0] * heading[2];
+		float dot = forward[0] * heading[0] + forward[2] * heading[2];
+		float turn = Math.Atan2(cross, dot);
+		if (turn == 0 || (!exact && Math.AbsFloat(turn) < 0.05 * Math.DEG2RAD))
+			return;
+		float c = Math.Cos(turn);
+		float s = Math.Sin(turn);
+		vector up = m_State.m_vUp;
+		forward = Vector(c * forward[0] + s * forward[2], forward[1], c * forward[2] - s * forward[0]);
+		up = Vector(c * up[0] + s * up[2], up[1], c * up[2] - s * up[0]);
+		m_State.Orient(forward, up);
+	}
+
+	//! Asleep, she rides the deck as one rigid body, without probing the ground.
+	protected bool CarryOnDeck(IEntity owner)
+	{
+		vector target = m_Deck.CoordToParent(m_vAnchor);
+		if (m_Environment.m_vDeckVelocity == vector.Zero && vector.DistanceSq(target, m_State.m_vPosition) <= 0.0004)
+			return false;
+
+		m_State.m_vPosition = target;
+		m_State.Orient(m_Deck.VectorToParent(m_vAnchorForward), m_Deck.VectorToParent(m_vAnchorUp));
+		m_State.m_vVelocity = m_Environment.m_vDeckVelocity;
+		WriteTransform(owner);
+		m_vLastParked = m_State.m_vPosition;
+		m_bCarried = true;
+		return true;
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Probe(BaseWorld world, array<IEntity> exclude, vector point, bool near, ISA_FC_Contact contact)
+	protected TraceParam AirframeTrace(IEntity owner, IEntity pilot)
+	{
+		// TraceMove accumulates ExcludeArray entries internally on reuse (20 ms fresh vs over 8 s reused).
+		TraceParam trace = new TraceParam();
+		trace.Flags = TraceFlags.WORLD | TraceFlags.ENTS;
+		trace.LayerMask = EPhysicsLayerPresets.Projectile;
+		trace.ExcludeArray = Own(owner, pilot);
+		return trace;
+	}
+
+	protected void Probe(BaseWorld world, IEntity owner, IEntity pilot, vector point, ISA_FC_Contact contact)
 	{
 		contact.m_bValid = false;
 		contact.m_Under = null;
-		if (!near)
-			return;
-
-		TraceParam trace = new TraceParam();
+		TraceParam trace = AirframeTrace(owner, pilot);
 		trace.Start = point + Vector(0, 1.5, 0);
 		trace.End = point - Vector(0, 4, 0);
-		trace.Flags = TraceFlags.WORLD | TraceFlags.ENTS;
-		trace.LayerMask = EPhysicsLayerPresets.Projectile;
-		trace.ExcludeArray = exclude;
 		float share = world.TraceMove(trace, null);
 		if (share >= 1)
 			return;
@@ -1111,17 +1461,13 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		if (m_State.m_vVelocity.Length() < m_Data.m_Structure.m_fCrashImpactSpeed || moved.LengthSq() < 0.0001)
 			return;
 
-		array<IEntity> exclude = Own(owner, pilot);
 		BaseWorld world = owner.GetWorld();
 		for (int i = 0; i < m_Data.m_Structure.m_aPoints.Count(); i++)
 		{
+			TraceParam trace = AirframeTrace(owner, pilot);
 			vector offset = m_State.Turned(m_Model.PointOffset(i));
-			TraceParam trace = new TraceParam();
 			trace.Start = before + offset;
 			trace.End = m_State.m_vPosition + offset;
-			trace.Flags = TraceFlags.WORLD | TraceFlags.ENTS;
-			trace.LayerMask = EPhysicsLayerPresets.Projectile;
-			trace.ExcludeArray = exclude;
 			float share = world.TraceMove(trace, null);
 			if (share >= 1)
 				continue;
@@ -1147,16 +1493,20 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! The entity is not where the script last put it: something outside has moved it
 	protected bool Displaced(IEntity owner)
 	{
-		return m_bPlaced && vector.DistanceSq(owner.GetOrigin(), m_vSetPosition) > 1;
+		vector origin = owner.GetOrigin();
+		return m_bPlaced && (!IsFiniteVector(origin) || vector.DistanceSq(origin, m_vSetPosition) > 1);
 	}
 
-	//! Takes the place and the heading the entity has been given. Standing she stays standing; in the air she keeps her
-	//! speed along the new heading, so that she does not drop out of the sky
 	protected void Relocate(IEntity owner)
+	{
+		BeginPlacement(owner, "Relocate");
+	}
+
+	//! On a confirmed move, standing she stays standing and in the air she keeps her speed along the new heading.
+	protected void CompleteRelocation(IEntity owner)
 	{
 		float speed = m_State.m_vVelocity.Length();
 		bool flying = !m_State.m_bOnGround && speed > 30;
-		ReadTransform(owner);
 		m_State.m_vVelocity = vector.Zero;
 		if (flying)
 			m_State.m_vVelocity = m_State.m_vForward * speed;
@@ -1164,13 +1514,15 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		m_State.m_fPitchRate = 0;
 		m_State.m_fRollRate = 0;
 		m_State.m_fYawRate = 0;
+		ResetDeck();
 		m_fStill = 0;
 		m_fRest = 0;
 		m_bHasTarget = false;
-		m_vSetPosition = owner.GetOrigin();
 		m_fMovedAt = ISA_FC_Sensor.Now();
 		m_vMovedTo = m_State.m_vPosition;
 		PrintFormat("[ISA_FC] %1 was moved from outside to %2, %3 m/s", owner, m_vMovedTo, Math.Round(m_State.m_fSpeed));
+		if (IsServer())
+			Rpc(RpcDo_Moved, m_State.m_vPosition, m_State.m_vVelocity, m_State.m_vForward, m_State.m_vUp);
 	}
 
 	//! From the server: she has been put somewhere else. The pilot's machine flies on from there
@@ -1184,6 +1536,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		m_State.m_fPitchRate = 0;
 		m_State.m_fRollRate = 0;
 		m_State.m_fYawRate = 0;
+		ResetDeck();
 		m_fStill = 0;
 		m_fRest = 0;
 		m_bHasTarget = false;
@@ -1200,12 +1553,143 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void ReadTransform(IEntity owner)
+	protected void BeginPlacement(IEntity owner, string source)
 	{
+		m_sPlacementSource = source;
+		m_iPlacementRetries = PLACEMENT_RETRIES;
+		m_iPlacementFrame = -1;
+		m_bPlacementLogged = false;
+		m_bPlacementCandidate = false;
+		m_fRest = 0;
+		BaseWorld world = owner.GetWorld();
+		if (world)
+			m_iPlacementFrame = world.GetFrameNumber();
 		vector mat[4];
-		owner.GetWorldTransform(mat);
+		ReadPlacement(owner, mat);
+	}
+
+	protected bool ConfirmPlacement(IEntity owner)
+	{
+		if (m_iPlacementRetries <= 0)
+			return false;
+		BaseWorld world = owner.GetWorld();
+		if (!world)
+			return false;
+		int frame = world.GetFrameNumber();
+		if (frame == m_iPlacementFrame)
+			return false;
+		m_iPlacementFrame = frame;
+		m_iPlacementRetries--;
+		vector mat[4];
+		if (!ReadPlacement(owner, mat))
+			return false;
+
+		bool moved = m_sPlacementSource == "Relocate";
+		m_sPlacementSource = "";
+		m_PlacementParent = null;
 		m_State.Orient(mat[2], mat[1]);
 		m_State.m_vPosition = mat[3] + m_State.Turned(m_Data.m_Mass.m_vCentreOfGravity);
+		m_vSetPosition = mat[3];
+		m_bPlaced = true;
+		if (moved)
+			CompleteRelocation(owner);
+		return true;
+	}
+
+	//! Require two valid reads on different world frames and check stability relative to a moving parent.
+	protected bool ReadPlacement(IEntity owner, out vector mat[4])
+	{
+		owner.GetWorldTransform(mat);
+		IEntity parent = owner.GetParent();
+		string issue = PlacementIssue(owner.GetWorld(), mat);
+		if (parent && (parent.IsDeleted() || parent.GetWorld() != owner.GetWorld()))
+			issue = "parent is not ready";
+		if (!issue.IsEmpty())
+		{
+			m_bPlacementCandidate = false;
+			LogPlacementIssue(owner, parent, mat, issue);
+			return false;
+		}
+
+		vector localMat[4];
+		owner.GetLocalTransform(localMat);
+		if (!IsFiniteVector(localMat[1]) || !IsFiniteVector(localMat[2]) || !IsFiniteVector(localMat[3]))
+		{
+			m_bPlacementCandidate = false;
+			LogPlacementIssue(owner, parent, mat, "invalid local transform");
+			return false;
+		}
+		if (m_bPlacementCandidate)
+		{
+			if (parent == m_PlacementParent && vector.DistanceSq(localMat[3], m_aPlacementLocal[3]) <= 1
+				&& vector.DistanceSq(localMat[1], m_aPlacementLocal[1]) <= 0.01
+				&& vector.DistanceSq(localMat[2], m_aPlacementLocal[2]) <= 0.01)
+				return true;
+			LogPlacementIssue(owner, parent, mat, "placement still changing");
+		}
+		m_bPlacementCandidate = true;
+		m_PlacementParent = parent;
+		for (int i = 1; i < 4; i++)
+			m_aPlacementLocal[i] = localMat[i];
+		return false;
+	}
+
+	protected string PlacementIssue(BaseWorld world, vector mat[4])
+	{
+		if (!world)
+			return "world is not ready";
+		if (!IsFiniteVector(mat[3]))
+			return "invalid position";
+		vector mins, maxs;
+		world.GetBoundBox(mins, maxs);
+		if (!IsFiniteVector(mins) || !IsFiniteVector(maxs) || mins[1] >= maxs[1]
+			|| !InHorizontalBounds(mat[3], mins, maxs) || mat[3][1] < mins[1] || mat[3][1] > maxs[1])
+			return "outside world bounds or bounds unavailable";
+		for (int i = 0; i < 3; i++)
+		{
+			if (!IsFiniteVector(mat[i]) || mat[i].LengthSq() < 0.01 || mat[i].LengthSq() > 100)
+				return "invalid attitude basis";
+		}
+		vector right = mat[0].Normalized();
+		vector up = mat[1].Normalized();
+		vector forward = mat[2].Normalized();
+		if (Math.AbsFloat(vector.Dot(up, forward)) > 0.01 || vector.Dot(ISA_FC_Math.Cross(up, forward), right) < 0.99)
+			return "invalid attitude basis";
+		float pitch = Math.Asin(Math.Clamp(forward[1], -1, 1)) * Math.RAD2DEG;
+		float roll = Math.Atan2(right[1], up[1]) * Math.RAD2DEG;
+		if (Math.AbsFloat(pitch) > PLACEMENT_PITCH_LIMIT || Math.AbsFloat(roll) > PLACEMENT_ROLL_LIMIT)
+			return "extreme placement attitude";
+		vector centre = m_Data.m_Mass.m_vCentreOfGravity;
+		vector position = mat[3] + right * centre[0] + up * centre[1] + forward * centre[2];
+		if (!InHorizontalBounds(position, mins, maxs) || !(position[1] >= mins[1] && position[1] <= maxs[1]))
+			return "centre of gravity outside world bounds";
+		return "";
+	}
+
+	protected void LogPlacementIssue(IEntity owner, IEntity parent, vector mat[4], string issue)
+	{
+		if (m_bPlacementLogged)
+			return;
+		m_bPlacementLogged = true;
+		PrintFormat("[ISA_FC] placement held: aircraft %1 (ID %2), parent %3, %4/GetWorldTransform, pos %5, forward %6, up %7: %8",
+			owner, owner.GetID(), parent, m_sPlacementSource, mat[3], mat[2], mat[1], issue);
+	}
+
+	protected static bool IsFiniteValue(float value)
+	{
+		return value >= -float.MAX && value <= float.MAX;
+	}
+
+	protected static bool IsFiniteVector(vector value)
+	{
+		return IsFiniteValue(value[0]) && IsFiniteValue(value[1]) && IsFiniteValue(value[2]);
+	}
+
+	protected static bool InHorizontalBounds(vector position, vector mins, vector maxs)
+	{
+		return mins[0] < maxs[0] && mins[2] < maxs[2]
+			&& position[0] >= mins[0] && position[0] <= maxs[0]
+			&& position[2] >= mins[2] && position[2] <= maxs[2];
 	}
 
 	protected void WriteTransform(IEntity owner)
@@ -1321,7 +1805,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			}
 		}
 
-		if (!ISA_VC_Motion.Due(m_fSendElapsed, timeSlice, SEND_TIME, simulates && m_fStill <= 3))
+		if (!ISA_VC_Motion.Due(m_fSendElapsed, timeSlice, SEND_TIME, simulates && (m_fStill <= 3 || m_bCarried)))
 			return;
 
 		if (m_TwinComponent && simulates)
@@ -1433,7 +1917,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		for (int word = 3; word < frame.Count(); word++)
 			writer.WriteInt(frame[word]);
 		// not yet set up: nothing worth taking over
-		writer.WriteBool(m_bPlaced);
+		writer.WriteBool(m_bPlaced && m_sPlacementSource.IsEmpty());
 		writer.WriteInt(m_iDamage);
 		return true;
 	}
@@ -1721,7 +2205,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			return;
 		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
 		if (controller)
-			controller.ISA_FC_Lase(spot, ISA_FC_Laser.s_iTgpCode);
+			controller.ISA_FC_SendLaserSpot(spot, ISA_FC_Laser.s_iTgpCode);
 	}
 
 	void RequestBomb(string weapon)
@@ -1972,7 +2456,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! Server: new load, on the ground and standing only
 	void ServerRearm(string load)
 	{
-		if (!m_State.m_bOnGround || m_State.m_bCrashed || m_State.m_vVelocity.LengthSq() > 4)
+		if (!m_State.m_bOnGround || m_State.m_bCrashed || m_State.DeckRelativeVelocity().LengthSq() > 4)
 			return;
 		Rearmed(load);
 		Rpc(RpcDo_Rearm, load);

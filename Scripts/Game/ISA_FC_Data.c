@@ -77,6 +77,8 @@ class ISA_FC_AeroData
 
 	[Attribute("0", desc: "Wings that sweep by themselves with the Mach number (F-14)", category: "Sweep")]
 	bool m_bVariableSweep;
+	[Attribute("0", desc: "Spawn with the wings fully swept in manual mode and extend them in AUTO on the ground", category: "Sweep")]
+	bool m_bSpawnSwept;
 	[Attribute("0.6", desc: "Mach where the wings begin to sweep", category: "Sweep")]
 	float m_fSweepStartMach;
 	[Attribute("1.1", desc: "Mach where they are fully swept", category: "Sweep")]
@@ -287,6 +289,13 @@ class ISA_FC_ControlData
 	float m_fThrottleRate;
 	[Attribute("1", desc: "Expo of the gamepad stick: 1 linear, 2 softer in the middle", category: "Keyboard")]
 	float m_fStickExpo;
+
+	[Attribute("0.25 0.25 0.5", desc: "Manual pitch, roll and yaw input magnitudes required to disengage AP (0 to 1)", category: "Autopilot")]
+	vector m_vApOverrideThreshold;
+	[Attribute("1", desc: "Continuous time above an axis threshold to disengage AP [s]", category: "Autopilot")]
+	float m_fApOverrideHold;
+	[Attribute("0.5", desc: "Grace period after AP engagement before timing manual inputs [s]", category: "Autopilot")]
+	float m_fApOverrideGrace;
 }
 
 [BaseContainerProps()]
@@ -407,16 +416,16 @@ class ISA_FC_PlaceholderData
 	float m_fLength;
 }
 
-//! Head up display. A .conf may leave it out: then the values here count
+// Initializers on [Attribute] fields overwrite values loaded from .conf files.
 [BaseContainerProps()]
 class ISA_FC_HudData
 {
 	[Attribute("1", desc: "Has a head up display")]
-	bool m_bShow = true;
+	bool m_bShow;
 	[Attribute("1", desc: "Size of all of it, as seen by the pilot")]
-	float m_fScale = 1;
+	float m_fScale;
 	[Attribute("13", desc: "Angle of attack on the approach: the middle of the bracket [deg]")]
-	float m_fApproachAoa = 13;
+	float m_fApproachAoa;
 }
 
 enum ISA_FC_ESwitch
@@ -571,7 +580,7 @@ class ISA_FC_LegendData
 class ISA_FC_CockpitData
 {
 	[Attribute("1", desc: "Enable mouse interaction with the cockpit switch lists")]
-	bool m_bClickable = true;
+	bool m_bClickable;
 	[Attribute("0", desc: "Stroke HUD and colour MFDs with a scaled flight display overlay")]
 	bool m_bStrokeDisplays;
 	[Attribute(desc: "Prefab with the faces of the screens", uiwidget: UIWidgets.ResourcePickerThumbnail, params: "et")]
@@ -589,7 +598,7 @@ class ISA_FC_CockpitData
 	[Attribute("0 0 0", desc: "Observer upper panel lamp, mirrored as for the pilot.")]
 	vector m_vObserverPanelLight;
 	[Attribute("0.76", desc: "Centre lamp level for the material of the lower instrument panel.")]
-	float m_fPanelLampLevel = 0.76;
+	float m_fPanelLampLevel;
 	[Attribute(desc: "Optional pages on the cockpit render target. Empty keeps the existing cockpit layout.")]
 	ref array<ref ISA_FC_InstrumentData> m_aInstruments;
 	[Attribute(desc: "Layout with the render target the screens show", uiwidget: UIWidgets.ResourcePickerThumbnail, params: "layout")]
@@ -707,7 +716,7 @@ class ISA_FC_AircraftData
 	[Attribute("Aircraft", desc: "Name on the HUD")]
 	string m_sName;
 	[Attribute("1", UIWidgets.Slider, "Chase camera roll response. 0 uses the native camera, 1 follows the aircraft immediately.", params: "0 1 0.01")]
-	float m_fChaseRollFollow = 1;
+	float m_fChaseRollFollow;
 	[Attribute()]
 	ref ISA_FC_MassData m_Mass;
 	[Attribute()]
@@ -728,6 +737,8 @@ class ISA_FC_AircraftData
 	ref ISA_FC_CombatData m_Combat;
 	[Attribute("0", desc: "Enable RWR and single-button ECM consent independently of a weapon loadout")]
 	bool m_bEcmToggle;
+	[Attribute("1", desc: "Aircraft has a helmet-mounted sight")]
+	bool m_bHelmetSight;
 	[Attribute(desc: "Moving parts of the airframe, each a model of its own. See ISA_FC_Airframe")]
 	ref array<ref ISA_FC_PartData> m_aParts;
 	[Attribute(desc: "Cockpit with live screens. Left out: the instruments are drawn on the player's screen")]
@@ -758,7 +769,12 @@ class ISA_FC_AircraftData
 		if (!data.m_Structure.m_aPoints)
 			data.m_Structure.m_aPoints = new array<ref ISA_FC_Point>();
 		if (!data.m_Hud)
+		{
 			data.m_Hud = new ISA_FC_HudData();
+			data.m_Hud.m_bShow = true;
+			data.m_Hud.m_fScale = 1;
+			data.m_Hud.m_fApproachAoa = 13;
+		}
 		if (!data.m_Fx)
 		{
 			data.m_Fx = new ISA_FC_FxData();

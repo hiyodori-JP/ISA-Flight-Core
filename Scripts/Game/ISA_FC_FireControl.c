@@ -66,7 +66,7 @@ class ISA_FC_FireControl
 	bool m_bPodPower = true;             // the right chin station
 	protected bool m_bKeyboardOnly;
 	protected bool m_bPodWasOn;
-	protected string m_sPodLog;
+	protected int m_iPodLog = -1;
 	protected float m_fPodLog;
 	bool m_bBackupRelease;               // the ALT REL button, a second pickle
 
@@ -404,11 +404,11 @@ class ISA_FC_FireControl
 		return m_eOverride;
 	}
 
-	void ToggleArm()
+	void SetArm(bool enabled)
 	{
 		if (m_bKeyboardOnly && !m_Plane.GetState().m_bKeyboardPower)
 			return;
-		m_bArm = !m_bArm;
+		m_bArm = enabled;
 		m_bSimulate = false;
 	}
 
@@ -735,23 +735,34 @@ class ISA_FC_FireControl
 
 	void ToggleLaser()
 	{
+		SetLaserArm(!m_bLaserArm);
+	}
+
+	void SetLaserArm(bool enabled)
+	{
 		if (m_bKeyboardOnly && !m_Plane.GetState().m_bKeyboardPower)
 			return;
-		m_bLaserArm = !m_bLaserArm;
+		m_bLaserArm = enabled;
 	}
 
 	//------------------------------------------------------------------------------------------------
 	//! To be read in the log while the picture is being got right: each change, and the warming every 20 s
 	protected void PodLog(float dt)
 	{
-		string now = string.Format("aboard %1, power %2, page %3, soi %4, ready %5, standby %6",
-			m_Pod.m_bAboard, m_bPodPower, m_bPodPage, m_eSoi, m_Pod.Ready(), m_Pod.m_bOverride);
+		bool ready = m_Pod.Ready();
+		int status = m_eSoi * 32;
+		if (m_Pod.m_bAboard) status |= 1;
+		if (m_bPodPower) status |= 2;
+		if (m_bPodPage) status |= 4;
+		if (ready) status |= 8;
+		if (m_Pod.m_bOverride) status |= 16;
 		m_fPodLog -= dt;
-		if (now == m_sPodLog && (m_fPodLog > 0 || m_Pod.Ready() || !m_bPodPower))
+		if (status == m_iPodLog && (m_fPodLog > 0 || ready || !m_bPodPower))
 			return;
-		m_sPodLog = now;
+		m_iPodLog = status;
 		m_fPodLog = 20;
-		PrintFormat("[ISA_FC] tgp: %1, warm %2", now, m_Pod.Warm());
+		PrintFormat("[ISA_FC] tgp: aboard %1, power %2, page %3, soi %4, ready %5, standby %6, warm %7",
+			m_Pod.m_bAboard, m_bPodPower, m_bPodPage, m_eSoi, ready, m_Pod.m_bOverride, m_Pod.Warm());
 	}
 
 	//! Keeps the pod and the system point of interest together

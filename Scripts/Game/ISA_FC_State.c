@@ -250,7 +250,7 @@ class ISA_FC_Environment
 	float m_fSeaLevel;
 	bool m_bOverSea;       // the point of the world below is sea
 	float m_fGroundHeight; // below the centre of gravity
-	vector m_vDeckVelocity; // [m/s] of what the wheels stand on, zero on the ground. Kept for folding wings only
+	vector m_vDeckVelocity; // [m/s] of the surface under the wheels at the aircraft, zero on fixed ground
 }
 
 //! Motion of an aircraft. The position is that of the centre of gravity
@@ -258,6 +258,7 @@ class ISA_FC_State
 {
 	vector m_vPosition;
 	vector m_vVelocity;
+	vector m_vDeckVelocity; // [m/s] measured locally, never sent
 	vector m_vRight = vector.Right;
 	vector m_vUp = vector.Up;
 	vector m_vForward = vector.Forward;
@@ -285,12 +286,20 @@ class ISA_FC_State
 	int m_iWheelContacts;  // contacts for the first 16 configured wheels
 	float m_fCanopy;       // 0 shut .. 1 open
 	float m_fProbe;        // refuelling probe, 0 stowed .. 1 out
+	bool m_bPanelOff = true; // display power for the observer
 	float m_fFold;         // folding wings, 0 spread .. 1 folded
 	bool m_bFolds;         // the wings fold: Aero says so and the prefab has ISA_FC_WingFoldComponent
-	bool m_bPanelOff;      // display power for the observer
 	bool m_bKeyboardPower; // master power of aircraft with keyboard startup
 	float m_fSweep;        // 0 spread .. 1 swept
 	float m_fSelectedSweep;
+
+	void InitSweep(ISA_FC_AeroData aero)
+	{
+		if (!aero.m_bVariableSweep || !aero.m_bSpawnSwept) return;
+		m_fSweep = 1;
+		m_fSelectedSweep = 1;
+		if (m_Twin) m_Twin.m_bManualSweep = true;
+	}
 
 	bool ManualSweep()
 	{
@@ -302,6 +311,7 @@ class ISA_FC_State
 		if (!aero.m_bVariableSweep) return 0;
 		float limit = ISA_FC_Math.Share(m_fMach, aero.m_fSweepStartMach, aero.m_fSweepEndMach);
 		if (ManualSweep()) return Math.Max(limit, m_fSelectedSweep);
+		if (aero.m_bSpawnSwept && m_bOnGround) return 0;
 		return limit;
 	}
 
@@ -361,6 +371,21 @@ class ISA_FC_State
 	float m_fThrust;       // [N]
 
 	//------------------------------------------------------------------------------------------------
+	vector DeckRelativeVelocity()
+	{
+		if (!m_bOnGround || m_vDeckVelocity == vector.Zero)
+			return m_vVelocity;
+		return m_vVelocity - m_vDeckVelocity;
+	}
+
+	//! Keep the sampled speed on fixed ground and in flight.
+	float RollingSpeed()
+	{
+		if (!m_bOnGround || m_vDeckVelocity == vector.Zero)
+			return m_fSpeed;
+		return DeckRelativeVelocity().Length();
+	}
+
 	//! A point of the aircraft, given from its centre of gravity, in the world (without the position)
 	vector Turned(vector offset)
 	{

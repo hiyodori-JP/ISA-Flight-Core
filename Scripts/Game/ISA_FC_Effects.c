@@ -7,6 +7,7 @@ class ISA_FC_Effect
 	protected ResourceName m_sPath;
 	protected vector m_vAt;
 	protected ParticleEffectEntity m_Entity;
+	protected bool m_bFailed;       // could not be made: not tried again before it is next called for
 	void MoveEmitter(vector at)
 	{
 		if (vector.DistanceSq(at, m_vAt) < 0.000025)
@@ -41,11 +42,16 @@ class ISA_FC_Effect
 		}
 		if (!m_Entity)
 		{
+			if (m_bFailed)
+				return;
 			m_Entity = Spawn(owner, m_sPath, m_vAt);
 			m_fStrength = -1;
 			m_fLength = -1;
 			if (!m_Entity)
+			{
+				m_bFailed = true;
 				return;
+			}
 		}
 		if (Math.AbsFloat(strength - m_fStrength) < 0.03 && Math.AbsFloat(length - m_fLength) < 0.03)
 			return;
@@ -66,6 +72,7 @@ class ISA_FC_Effect
 
 	void Stop()
 	{
+		m_bFailed = false;
 		if (!m_Entity)
 			return;
 		// what has already left it lives out its time
@@ -157,12 +164,8 @@ class ISA_FC_Effects
 	void ISA_FC_Effects(ISA_FC_AircraftData data)
 	{
 		ISA_FC_FxData fx = data.m_Fx;
-		ResourceName flame = FLAME;
-		if (!fx.m_sFlame.IsEmpty())
-			flame = fx.m_sFlame;
-		ResourceName diamonds = DIAMONDS;
-		if (!fx.m_sDiamonds.IsEmpty())
-			diamonds = fx.m_sDiamonds;
+		ResourceName flame = Chosen(fx.m_sFlame, FLAME);
+		ResourceName diamonds = Chosen(fx.m_sDiamonds, DIAMONDS);
 		foreach (ISA_FC_Point point : fx.m_aNozzles)
 		{
 			vector at = point.m_vPosition;
@@ -206,6 +209,18 @@ class ISA_FC_Effects
 			if (wheel.m_bBrake)
 				m_aTyres.Insert(wheel.m_vPosition);
 		}
+	}
+
+	//! The aircraft's own particles, or the core's where it names none or they cannot be loaded
+	protected ResourceName Chosen(ResourceName own, ResourceName standard)
+	{
+		if (own.IsEmpty())
+			return standard;
+		Resource resource = Resource.Load(own);
+		if (resource && resource.IsValid())
+			return own;
+		Print("ISA Flight Core: particle effect cannot be loaded, the standard one is used: " + own, LogLevel.WARNING);
+		return standard;
 	}
 
 	protected ISA_FC_Effect Make(ResourceName path, vector at)
