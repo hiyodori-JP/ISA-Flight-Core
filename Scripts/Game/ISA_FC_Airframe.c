@@ -30,6 +30,8 @@ class ISA_FC_PartData
 	float m_fBrake;
 	[Attribute("0", desc: "Degrees at full throttle")]
 	float m_fThrottle;
+	[Attribute("0", desc: "Two-engine jets: the lever it follows. 0 both (their mean), 1 the left, 2 the right")]
+	int m_iThrottleSide;
 	[Attribute("0", desc: "Forward travel at full throttle [m], for a lever that slides fore and aft in its track instead of turning, as the pedals do (m_fPedalSlide)")]
 	float m_fThrottleSlide;
 	[Attribute("0", desc: "Degrees with flaps fully down")]
@@ -271,9 +273,12 @@ class ISA_FC_Airframe
 				bank = part.m_fStickBank * inputs.m_fRoll;
 				slide = part.m_fPedalSlide * inputs.m_fYaw;
 			}
+			float lever = inputs.m_fThrottle;
+			if (part.m_iThrottleSide > 0 && state.m_Twin)
+				lever = state.m_Twin.Throttle(inputs.m_fThrottle, part.m_iThrottleSide == 2);
 			if (part.m_fThrottleSlide != 0)
-				slide += part.m_fThrottleSlide * ISA_FC_Engine.Lever(state, inputs.m_fThrottle);
-			float angle = part.m_fOffset + control + part.m_fThrottle * ISA_FC_Engine.Lever(state, inputs.m_fThrottle) + part.m_fFlaps * state.m_fFlaps
+				slide += part.m_fThrottleSlide * ISA_FC_Engine.Lever(state, lever);
+			float angle = part.m_fOffset + control + part.m_fThrottle * ISA_FC_Engine.Lever(state, lever) + part.m_fFlaps * state.m_fFlaps
 				+ part.m_fAirbrake * state.m_fAirbrake + part.m_fAoa * m_fWind;
 			angle = Math.Clamp(angle, part.m_fMin, part.m_fMax) + part.m_fRetract * up + part.m_fDoor * opened
 				+ part.m_fCycle * cycled;
