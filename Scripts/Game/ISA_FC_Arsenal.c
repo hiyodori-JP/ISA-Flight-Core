@@ -271,19 +271,36 @@ class ISA_FC_StationData
 	float m_fPylonContact;
 	[Attribute("0", desc: "How far the station leans outboard about the fore and aft line: its stores hang square to the skin there [deg]", category: "Mount")]
 	float m_fCant;
+	[Attribute("0", desc: "How far the station's nose turns outboard about the up line, as pylons toed out on a wing: all its stores point along it [deg]", category: "Mount")]
+	float m_fToe;
 
-	//! The station's own frame: x right, y up, z forward, turned outboard by its cant
+	//! The station's own frame: x right, y up, z forward, leaned outboard by its cant, its nose turned outboard by
+	//! its toe
 	void Frame(out vector mat[4])
 	{
 		Math3D.MatrixIdentity4(mat);
 		float a = m_fCant * Math.DEG2RAD;
+		float t = m_fToe * Math.DEG2RAD;
 		if (m_vPosition[0] < 0)
+		{
 			a = -a;
+			t = -t;
+		}
 		float c = Math.Cos(a);
 		float s = Math.Sin(a);
 		mat[0] = Vector(c, s, 0);
 		mat[1] = Vector(-s, c, 0);
 		mat[3] = m_vPosition;
+		if (t == 0)
+			return;
+		// turned about the up line: forward swings outboard
+		float ct = Math.Cos(t);
+		float st = Math.Sin(t);
+		for (int i = 0; i < 3; i++)
+		{
+			vector v = mat[i];
+			mat[i] = Vector(v[0] * ct + v[2] * st, v[1], v[2] * ct - v[0] * st);
+		}
 	}
 
 	//! A place given from the station's point, in the aircraft's own space
