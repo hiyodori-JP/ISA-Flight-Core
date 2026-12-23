@@ -52,6 +52,8 @@ class ISA_FC_PartData
 	float m_fCanopy;
 	[Attribute("0", desc: "Degrees with the refuelling probe out")]
 	float m_fProbe;
+	[Attribute("0", desc: "Degrees with the wings folded (Aero: Wing Fold)")]
+	float m_fFold;
 	[Attribute("0", desc: "Degrees per degree of angle of attack")]
 	float m_fAoa;
 	[Attribute("0", desc: "Moving inlet cowl, degrees down at low speed. Set Min to its raised angle")]
@@ -286,7 +288,7 @@ class ISA_FC_Airframe
 			if (part.m_vHinge[0] < 0)
 				opening = m_fNozzleLeft;
 			angle += part.m_fNozzle * opening + part.m_fHook * state.m_fHook + part.m_fCanopy * state.m_fCanopy
-				+ part.m_fProbe * state.m_fProbe + part.m_fSweep * state.m_fSweep;
+				+ part.m_fProbe * state.m_fProbe + part.m_fSweep * state.m_fSweep + part.m_fFold * state.m_fFold;
 			angle += part.m_fLaunchBar * state.m_fLaunchBar;
 			if (part.m_fIntake > 0)
 			{

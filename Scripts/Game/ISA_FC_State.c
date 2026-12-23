@@ -19,6 +19,7 @@ class ISA_FC_Inputs
 	bool m_bLaunchBarDown;             // Carrier Ops command, also carried in replicated flight state
 	bool m_bCanopy;        // canopy ordered open
 	bool m_bProbe;         // refuelling probe ordered out
+	bool m_bFold;          // wings ordered folded
 	float m_fBrake;        // larger wheel demand, 0..1
 	protected float m_fBrakeSplit;
 	bool m_bParkingBrake = true;
@@ -228,6 +229,7 @@ class ISA_FC_FlightFrame
 //! The ground under one point, read once a frame and used by all of its steps
 class ISA_FC_Contact
 {
+	IEntity m_Under;       // what was touched, null for none
 	bool m_bValid;
 	vector m_vPoint;
 	vector m_vNormal = vector.Up;
@@ -248,6 +250,7 @@ class ISA_FC_Environment
 	float m_fSeaLevel;
 	bool m_bOverSea;       // the point of the world below is sea
 	float m_fGroundHeight; // below the centre of gravity
+	vector m_vDeckVelocity; // [m/s] of what the wheels stand on, zero on the ground. Kept for folding wings only
 }
 
 //! Motion of an aircraft. The position is that of the centre of gravity
@@ -282,6 +285,8 @@ class ISA_FC_State
 	int m_iWheelContacts;  // contacts for the first 16 configured wheels
 	float m_fCanopy;       // 0 shut .. 1 open
 	float m_fProbe;        // refuelling probe, 0 stowed .. 1 out
+	float m_fFold;         // folding wings, 0 spread .. 1 folded
+	bool m_bFolds;         // the wings fold: Aero says so and the prefab has ISA_FC_WingFoldComponent
 	bool m_bPanelOff;      // display power for the observer
 	bool m_bKeyboardPower; // master power of aircraft with keyboard startup
 	float m_fSweep;        // 0 spread .. 1 swept

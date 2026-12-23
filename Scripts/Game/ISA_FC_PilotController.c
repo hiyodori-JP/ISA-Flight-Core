@@ -87,6 +87,7 @@ class ISA_FC_PilotController
 		input.AddActionListener("ISA_FC_ParkingBrake", EActionTrigger.DOWN, OnParkingBrake);
 		input.AddActionListener("ISA_FC_Canopy", EActionTrigger.DOWN, OnCanopy);
 		input.AddActionListener("ISA_FC_Probe", EActionTrigger.DOWN, OnProbe);
+		input.AddActionListener("ISA_FC_WingFold", EActionTrigger.DOWN, OnWingFold);
 		input.AddActionListener("ISA_FC_Hud", EActionTrigger.DOWN, OnHud);
 		input.AddActionListener("ISA_FC_HudOpacity", EActionTrigger.DOWN, OnHudOpacity);
 		input.AddActionListener("ISA_FC_Cursor", EActionTrigger.DOWN, OnCursor);
@@ -195,6 +196,7 @@ class ISA_FC_PilotController
 			input.RemoveActionListener("ISA_FC_ParkingBrake", EActionTrigger.DOWN, OnParkingBrake);
 			input.RemoveActionListener("ISA_FC_Canopy", EActionTrigger.DOWN, OnCanopy);
 			input.RemoveActionListener("ISA_FC_Probe", EActionTrigger.DOWN, OnProbe);
+			input.RemoveActionListener("ISA_FC_WingFold", EActionTrigger.DOWN, OnWingFold);
 			input.RemoveActionListener("ISA_FC_Hud", EActionTrigger.DOWN, OnHud);
 			input.RemoveActionListener("ISA_FC_HudOpacity", EActionTrigger.DOWN, OnHudOpacity);
 			input.RemoveActionListener("ISA_FC_Cursor", EActionTrigger.DOWN, OnCursor);
@@ -1217,6 +1219,7 @@ class ISA_FC_PilotController
 			case "GEAR": inputs.m_bGearDown = state == 1; break;
 			case "HOOK": inputs.m_bHook = state == 1; break;
 			case "PROBE": inputs.m_bProbe = state == 1; break;
+			case "WING_FOLD": inputs.m_bFold = state == 1 && m_Plane.GetState().m_bFolds; break;
 			case "PARKING": inputs.m_bParkingBrake = state == 2 || (twin && state == 1); break;
 			case "ALT_FLAPS": inputs.m_iFlaps = state * 2; break;
 			case "SPD_BRK":
@@ -1259,6 +1262,7 @@ class ISA_FC_PilotController
 		m_Switches.Follow("GEAR", inputs.m_bGearDown);
 		m_Switches.Follow("HOOK", inputs.m_bHook);
 		m_Switches.Follow("PROBE", inputs.m_bProbe);
+		m_Switches.Follow("WING_FOLD", inputs.m_bFold);
 		if (m_Plane.GetState().m_Twin)
 			m_Switches.Follow("PARKING", inputs.m_bParkingBrake);
 		else if (inputs.m_bParkingBrake)
@@ -1473,6 +1477,14 @@ class ISA_FC_PilotController
 	{
 		ISA_FC_Inputs inputs = m_Plane.GetInputs();
 		inputs.m_bProbe = !inputs.m_bProbe;
+	}
+
+	//! Orders the wings folded or spread: they move only standing still on the ground (ISA_FC_FlightModel)
+	protected void OnWingFold()
+	{
+		ISA_FC_Inputs inputs = m_Plane.GetInputs();
+		if (m_Plane.GetState().m_bFolds)
+			inputs.m_bFold = !inputs.m_bFold;
 	}
 
 	protected void OnParkingBrake()

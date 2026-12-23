@@ -877,6 +877,11 @@ StringTable {
    Target_en_us "Refuelling probe"
    Target_ja_jp "給油プローブ"
   }
+  CustomStringTableItem "{F26F4B8617839F3B}" {
+   Id "ISA_FC_Input_WingFold"
+   Target_en_us "Wing fold"
+   Target_ja_jp "主翼の折りたたみ"
+  }
   CustomStringTableItem "{26C6F91E8F4C5546}" {
    Id "ISA_FC_Input_RadarMode"
    Target_en_us "Radar mode"

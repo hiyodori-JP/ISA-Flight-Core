@@ -56,6 +56,7 @@ class ISA_FC_FlightModel
 	{
 		float mass = Mass(state);
 		StepSystems(state, inputs, dt);
+		StepFold(state, inputs, environment.m_vDeckVelocity, dt);
 
 		ISA_FC_Math.s_fSeaLevel = environment.m_fSeaLevel;
 		float density, soundSpeed, staticPressure, temperature;
@@ -181,6 +182,21 @@ class ISA_FC_FlightModel
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Folding wings move as ordered only on the wheels, standing still on the ground or on the deck of a ship under way,
+	//! with hydraulic pressure. Else they stay put
+	void StepFold(ISA_FC_State state, ISA_FC_Inputs inputs, vector deck, float dt)
+	{
+		if (!state.m_bFolds || state.m_bCrashed || !state.m_bOnGround || !state.Hydraulics())
+			return;
+		if ((state.m_vVelocity - deck).LengthSq() >= 1)
+			return;
+		float fold = 0;
+		if (inputs.m_bFold)
+			fold = 1;
+		state.m_fFold = ISA_FC_Math.Approach(state.m_fFold, fold, dt / Math.Max(1, m_Data.m_Aero.m_fFoldTime));
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Gear, flaps and airbrake move
 	protected void StepSystems(ISA_FC_State state, ISA_FC_Inputs inputs, float dt)
 	{
@@ -244,7 +260,7 @@ class ISA_FC_FlightModel
 		ISA_FC_AeroData aero = m_Data.m_Aero;
 		float mach = state.m_fMach;
 
-		float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep);
+		float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep) * Math.Lerp(1, aero.m_fFoldedLift, state.m_fFold);
 		float flapLift = aero.m_fFlapLift * state.m_fFlaps * swept;
 		float slope = aero.m_fLiftSlope * swept * Math.Lerp(1, aero.m_fSupersonicLiftFactor, ISA_FC_Math.Share(mach, 1, 1.8));
 		float lift = aero.m_fLiftZero + slope * alpha + flapLift;
@@ -389,7 +405,7 @@ class ISA_FC_FlightModel
 					// the angle where the wing carries the weight as she is banked and pitched
 					ISA_FC_AeroData aero = m_Data.m_Aero;
 					float needed = mass * ISA_FC_Math.GRAVITY * state.m_vUp[1] / Math.Max(1, pressure * aero.m_fWingArea);
-					float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep);
+					float swept = Math.Lerp(1, aero.m_fSweptLift, state.m_fSweep) * Math.Lerp(1, aero.m_fFoldedLift, state.m_fFold);
 					trim = (needed - aero.m_fLiftZero - aero.m_fFlapLift * state.m_fFlaps * swept) / Math.Max(0.5, aero.m_fLiftSlope * swept);
 					trim = Math.Clamp(trim, -5 * Math.DEG2RAD, (aero.m_fStallAngle - 6) * Math.DEG2RAD);
 				}

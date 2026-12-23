@@ -20,6 +20,24 @@ modded class SCR_PlayerController
 			twin.ReceiveFromPilot(settings, left, right, meters, starting);
 	}
 
+	void ISA_FC_SendFold(RplId aircraft, int word)
+	{
+		Rpc(ISA_FC_RpcAsk_Fold, aircraft, word);
+	}
+
+	[RplRpc(RplChannel.Unreliable, RplRcver.Server)]
+	protected void ISA_FC_RpcAsk_Fold(RplId aircraft, int word)
+	{
+		if (!GetControlledEntity())
+			return;
+		ISA_FC_AircraftComponent plane = ISA_FC_Flown(aircraft);
+		if (!plane)
+			return;
+		ISA_FC_WingFoldComponent fold = ISA_FC_WingFoldComponent.Cast(plane.GetOwner().FindComponent(ISA_FC_WingFoldComponent));
+		if (fold)
+			fold.ReceiveFromPilot(word);
+	}
+
 	void ISA_FC_SendState(RplId aircraft, vector position, vector velocity, vector forward, vector up, vector rates, vector engine, array<int> frame)
 	{
 		Rpc(ISA_FC_RpcAsk_State, aircraft, position, velocity, forward, up, rates, engine, frame);

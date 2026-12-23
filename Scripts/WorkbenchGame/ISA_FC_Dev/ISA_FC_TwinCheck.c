@@ -102,6 +102,43 @@ class ISA_FC_TwinTests
 		Check(starboard.m_iEvents == 0, "listeners returning after shutdown");
 	}
 
+	//! Folding wings: what stops them, the deck of a moving ship, and what goes over the network
+	protected void CheckFold(ISA_FC_AircraftData data)
+	{
+		ISA_FC_FlightModel model = new ISA_FC_FlightModel(data);
+		ISA_FC_State s = new ISA_FC_State();
+		ISA_FC_Inputs input = new ISA_FC_Inputs();
+		s.m_fRpm = 0.7;
+		s.m_bOnGround = true;
+		input.m_bFold = true;
+		model.StepFold(s, input, vector.Zero, 1);
+		Check(s.m_fFold == 0, "wings that do not fold");
+		s.m_bFolds = true;
+		model.StepFold(s, input, vector.Zero, 1);
+		float part = s.m_fFold;
+		Check(part > 0 && part < 1, "folding");
+		s.m_vVelocity = Vector(3, 0, 12);
+		model.StepFold(s, input, vector.Zero, 1);
+		Check(s.m_fFold == part, "no folding under way");
+		model.StepFold(s, input, Vector(3, 0, 12.4), 1);
+		Check(s.m_fFold > part, "folding on the deck of a moving ship");
+		part = s.m_fFold;
+		s.m_fRpm = 0;
+		model.StepFold(s, input, s.m_vVelocity, 1);
+		Check(s.m_fFold == part, "no folding without pressure");
+		s.m_fRpm = 0.7;
+		s.m_bOnGround = false;
+		model.StepFold(s, input, s.m_vVelocity, 1);
+		Check(s.m_fFold == part, "no folding in the air");
+		s.m_fFold = 0.58;
+		int word = ISA_FC_WingFoldComponent.Word(input, s);
+		ISA_FC_State peer = new ISA_FC_State();
+		ISA_FC_Inputs controls = new ISA_FC_Inputs();
+		ISA_FC_WingFoldComponent.Restore(word, controls, peer);
+		Check(ISA_FC_WingFoldComponent.Valid(word) && controls.m_bFold && Math.AbsFloat(peer.m_fFold - 0.58) < 0.003, "fold carried mid-travel");
+		Check(!ISA_FC_WingFoldComponent.Valid(-1) && !ISA_FC_WingFoldComponent.Valid(512), "invalid fold refused");
+	}
+
 	protected void CheckFlight(ISA_FC_AircraftData data)
 	{
 		ISA_FC_State flight = new ISA_FC_State();
@@ -498,6 +535,7 @@ class ISA_FC_TwinTests
 		Check(empty == 0 && s.m_fFuel == 0 && s.m_eEngine == ISA_FC_EEngineState.OFF && s.m_fFuelRate == 0, "fuel exhausted");
 		CheckControls(data);
 		CheckFlight(data);
+		CheckFold(data);
 		CheckSound(d);
 		PrintFormat("ISA_FC_TWIN %1 checks=%2 failed=%3", data.m_sName, m_iChecks, m_iFailures);
 	}

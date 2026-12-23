@@ -59,6 +59,10 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected ref ISA_FC_FlightModel m_Model;
 	protected ref ISA_FC_State m_State = new ISA_FC_State();
 	protected ISA_FC_TwinSystemsComponent m_TwinComponent;
+	protected ISA_FC_WingFoldComponent m_FoldComponent;    // folding wings only
+	protected IEntity m_Deck;                              // what the wheels stood on a frame ago
+	protected vector m_vOnDeck;                            // where on it she was
+	protected vector m_vDeckPoint;                         // and where that was in the world
 	protected ref ISA_FC_Inputs m_Inputs = new ISA_FC_Inputs();
 	protected bool m_bCarrierLaunchBarModel;
 	protected ref ISA_FC_Environment m_Environment = new ISA_FC_Environment();
@@ -355,6 +359,15 @@ class ISA_FC_AircraftComponent : ScriptComponent
 				m_State.m_Twin = m_TwinComponent.m_Systems;
 				m_State.m_Twin.m_fIdleRpm = m_Data.m_Engine.m_fIdleRpm;
 				if (m_iInitialNozzles) ISA_FC_FlightFrame.RestoreNozzles(m_State, m_iInitialNozzles);
+			}
+		}
+		if (m_Data.m_Aero.m_bWingFold)
+		{
+			m_FoldComponent = ISA_FC_WingFoldComponent.Cast(owner.FindComponent(ISA_FC_WingFoldComponent));
+			if (m_FoldComponent)
+			{
+				m_State.m_bFolds = true;
+				m_FoldComponent.Begin(m_Inputs, m_State);
 			}
 		}
 		m_Model = new ISA_FC_FlightModel(m_Data);
@@ -945,6 +958,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 
 		vector before = m_State.m_vPosition;
 		SampleGround(owner, pilot);
+		if (m_State.m_bFolds)
+			FollowDeck(timeSlice);
 
 		m_fRest = Math.Min(m_fRest + timeSlice, LONGEST);
 		while (m_fRest >= ISA_FC_FlightModel.STEP)
@@ -1003,9 +1018,37 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! How fast what she stands on moves where she stands, as the deck of a ship under way. Told from how far that place
+	//! went since the last frame, as a ship need not have a velocity of its own, and evened out over half a second
+	protected void FollowDeck(float timeSlice)
+	{
+		IEntity deck = null;
+		foreach (ISA_FC_Contact wheel : m_Environment.m_aWheels)
+		{
+			if (!wheel.m_bValid || !wheel.m_Under)
+				continue;
+			deck = wheel.m_Under.GetRootParent();
+			break;
+		}
+		vector moving = vector.Zero;
+		if (deck && deck == m_Deck && timeSlice > 0)
+			moving = (deck.CoordToParent(m_vOnDeck) - m_vDeckPoint) * (1 / timeSlice);
+		if (deck != m_Deck)
+			m_Environment.m_vDeckVelocity = vector.Zero;
+		for (int i = 0; i < 3; i++)
+			m_Environment.m_vDeckVelocity[i] = ISA_FC_Math.Lag(m_Environment.m_vDeckVelocity[i], moving[i], 0.5, timeSlice);
+		m_Deck = deck;
+		if (!deck)
+			return;
+		m_vDeckPoint = m_State.m_vPosition;
+		m_vOnDeck = deck.CoordToLocal(m_vDeckPoint);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void Probe(BaseWorld world, array<IEntity> exclude, vector point, bool near, ISA_FC_Contact contact)
 	{
 		contact.m_bValid = false;
+		contact.m_Under = null;
 		if (!near)
 			return;
 
@@ -1022,6 +1065,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		contact.m_bValid = true;
 		contact.m_vPoint = trace.Start + (trace.End - trace.Start) * share;
 		contact.m_vNormal = trace.TraceNorm;
+		contact.m_Under = trace.TraceEnt;
 		if (contact.m_vNormal[1] < 0.3)
 			contact.m_vNormal = vector.Up;
 	}
@@ -1282,6 +1326,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 
 		if (m_TwinComponent && simulates)
 			m_TwinComponent.Send(server, m_Rpl.Id());
+		if (m_FoldComponent && simulates)
+			m_FoldComponent.Send(server, m_Rpl.Id(), m_Inputs, m_State);
 		vector rates = Vector(m_State.m_fPitchRate, m_State.m_fYawRate, m_State.m_fRollRate);
 		vector engine = Vector(m_Inputs.m_fThrottle, m_State.m_fRpm, m_State.m_fFuel);
 		array<int> frame = {};

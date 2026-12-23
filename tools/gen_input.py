@@ -726,6 +726,9 @@ ACTIONS = (
     Action('Probe', '4E0A01', (
         Value('4E0A02', '4E0A03', 'joystick:placeholder', 'joystick:click'),
     )),
+    Action('WingFold', '4E0B01', (
+        Value('4E0B02', '4E0B03', 'joystick:placeholder', 'joystick:click'),
+    )),
     Action('PodStandby', '4D8099', (
         Combo('540038', 'click', (
             Value('540039', '54003A', key('RCONTROL'), 'pressed'),
@@ -1066,7 +1069,7 @@ CONTEXTS = (
         'CursorUp', 'CursorDown', 'CursorLeft', 'CursorRight', 'Designate',
         'Reject', 'TargetStep', 'RadarMode', 'ScopeDown', 'ScopeUp', 'Azimuth', 'Bars',
         'AntennaUp', 'AntennaDown', 'Rearm', 'Lase', 'Soi',
-        'Snowplow', 'PodStandby', 'Canopy', 'Probe', 'EngineLeft',
+        'Snowplow', 'PodStandby', 'Canopy', 'Probe', 'WingFold', 'EngineLeft',
         'EngineRight', 'ThrottleLeftUp', 'ThrottleLeftDown', 'ThrottleLeftAxis', 'ThrottleRightUp',
         'ThrottleRightDown', 'ThrottleRightAxis', 'LimitLeftUp', 'LimitLeftDown', 'LimitRightUp',
         'LimitRightDown', 'ApOff', 'Hook', 'HudBrightnessUp', 'HudBrightnessDown',
