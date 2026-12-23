@@ -7,7 +7,8 @@ enum ISA_FC_EWeapon
 	RADAR_MISSILE,
 	BOMB,
 	MAVERICK,          // air to ground, optical or laser
-	HARM               // anti radiation
+	HARM,              // anti radiation
+	ROCKET             // unguided, fired along the nose from a pod, aimed with the CCIP pipper
 }
 
 enum ISA_FC_ESeeker
@@ -99,6 +100,8 @@ class ISA_FC_WeaponData
 	float m_fBlastRadius;
 	[Attribute("1", desc: "Charges of the game set off at the burst, each that of a TM-62", category: "Warhead")]
 	int m_iCharges;
+	[Attribute(desc: "A warhead of the game set off at the burst in place of the charges, e.g. a rocket's", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Warhead")]
+	ResourceName m_sWarhead;
 
 	bool IsAirToAir()
 	{
