@@ -253,7 +253,7 @@ class ISA_FC_StationData
 	string m_sAllowed;
 	[Attribute("0 1.2 0", desc: "Where a weapon leaves from, from the origin of the entity [m]")]
 	vector m_vPosition;
-	[Attribute("-1", desc: "Moving part the station is on, by its place in the list of parts: what hangs there moves with it, as on a folding wing. -1: the airframe itself", category: "Mount")]
+	[Attribute("-1", desc: "Moving part the station is on, by its place in the list of parts: what hangs there moves with it, as on a folding wing. Only what is seen: weapons still leave from m_vPosition. -1, no such part, or a part without a model: the airframe itself", category: "Mount")]
 	int m_iPart;
 	[Attribute(desc: "Launcher rail drawn at the station's point while an air to air missile is on it. Empty: none, or the station has its own", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Mount")]
 	ResourceName m_sRail;

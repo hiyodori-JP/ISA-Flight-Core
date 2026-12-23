@@ -1483,12 +1483,12 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			return;
 		}
 		ISA_FC_CombatData combat = m_Data.m_Combat;
-		// a station on a moving part waits for the part to be drawn
-		if (!m_Airframe)
+		// a station on a moving part waits for the parts to be drawn. One whose number is no part of this aircraft does not
+		if (!m_Airframe && m_Data.m_aParts)
 		{
 			foreach (ISA_FC_StationData station : combat.m_aStations)
 			{
-				if (station.m_iPart >= 0)
+				if (station.m_iPart >= 0 && station.m_iPart < m_Data.m_aParts.Count())
 					return;
 			}
 		}
