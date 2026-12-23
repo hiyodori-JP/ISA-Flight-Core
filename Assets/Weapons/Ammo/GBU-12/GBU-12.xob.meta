@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6430}Assets/Weapons/Ammo/GBU-12/GBU-12.xob"
+ Name "{6C2F1A7E9B4D6430}ISA Flight Core/Assets/Weapons/Ammo/GBU-12/GBU-12.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4D6431}" {
      SourceMaterial "ISA_FC_GBU12"
-     AssignedMaterial "{6C2F1A7E9B4D6420}Assets/Weapons/Ammo/GBU-12/Data/ISA_FC_GBU12.emat"
+     AssignedMaterial "{6C2F1A7E9B4D6420}ISA Flight Core/Assets/Weapons/Ammo/GBU-12/Data/ISA_FC_GBU12.emat"
     }
    }
    MeshParams {

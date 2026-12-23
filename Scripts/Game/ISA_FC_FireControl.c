@@ -64,6 +64,7 @@ class ISA_FC_FireControl
 	bool m_bHarmPower;
 	static const float MAV_WARM = 180;   // [s] gyro and detector of a Maverick coming up
 	bool m_bPodPower = true;             // the right chin station
+	protected bool m_bKeyboardOnly;
 	protected bool m_bPodWasOn;
 	protected string m_sPodLog;
 	protected float m_fPodLog;
@@ -129,8 +130,32 @@ class ISA_FC_FireControl
 	{
 		m_Plane = plane;
 		m_Combat = plane.GetData().m_Combat;
+		m_bKeyboardOnly = !plane.GetData().HasClickableCockpit();
 		m_Radar = new ISA_FC_Radar(m_Combat.m_Radar);
+		if (m_bKeyboardOnly && plane.GetState().m_bKeyboardPower)
+			SetKeyboardPower(true);
 		m_aRadarMode = {ISA_FC_ERadar.RWS, ISA_FC_ERadar.RWS, ISA_FC_ERadar.GM, ISA_FC_ERadar.ACM20, ISA_FC_ERadar.RWS};
+	}
+
+	void SetKeyboardPower(bool enabled)
+	{
+		m_bArm = enabled;
+		m_bLaserArm = enabled;
+		m_bSimulate = false;
+		m_Pod.m_bOverride = false;
+		if (!enabled)
+		{
+			m_Radar.Reject();
+			DropGroundTrack();
+			m_bDesignated = false;
+			m_bUncaged = false;
+			m_Followed = RplId.Invalid();
+			m_eSoi = ISA_FC_ESoi.FCR;
+			m_eBase = ISA_FC_EMaster.NAV;
+			m_eOverride = ISA_FC_EMaster.NAV;
+			m_fLaseUntil = 0;
+			m_iPulsesLeft = 0;
+		}
 	}
 
 	ISA_FC_EMaster Master()
@@ -366,6 +391,8 @@ class ISA_FC_FireControl
 
 	void ToggleArm()
 	{
+		if (m_bKeyboardOnly && !m_Plane.GetState().m_bKeyboardPower)
+			return;
 		m_bArm = !m_bArm;
 		m_bSimulate = false;
 	}
@@ -693,6 +720,8 @@ class ISA_FC_FireControl
 
 	void ToggleLaser()
 	{
+		if (m_bKeyboardOnly && !m_Plane.GetState().m_bKeyboardPower)
+			return;
 		m_bLaserArm = !m_bLaserArm;
 	}
 
@@ -715,9 +744,13 @@ class ISA_FC_FireControl
 	{
 		ISA_FC_Loadout loadout = m_Plane.GetLoadout();
 		int station = loadout.PodStation(m_Combat);
-		m_Pod.m_bAboard = station >= 0;
+		m_Pod.m_bAboard = station >= 0 && (!m_bKeyboardOnly || m_bPodPower);
 		if (m_Pod.m_bAboard)
+		{
 			m_Pod.m_fStartTime = m_Combat.m_Arsenal.Store(loadout.m_aStores[station]).m_fStartTime;
+			if (m_bKeyboardOnly && m_bPodPower)
+				m_Pod.m_fPowered = m_Pod.m_fStartTime;
+		}
 		else if (m_eSoi == ISA_FC_ESoi.TGP)
 			m_eSoi = ISA_FC_ESoi.FCR;
 		if (!m_Pod.m_bAboard)
@@ -832,19 +865,21 @@ class ISA_FC_FireControl
 		Bombsight(state, world, dt);
 		Gunsight(state, world);
 		Pod(state, world, dt);
-		m_Hts.Update(state, loadout.HasHts(m_Combat), dt);
+		m_Hts.Update(state, loadout.HasHts(m_Combat), dt, m_bKeyboardOnly);
 		if (m_eSoi == ISA_FC_ESoi.HAD && !m_Hts.Active())
 			m_eSoi = ISA_FC_ESoi.FCR;
 		// without power at the stations nothing stays switched on, and a Maverick starts warming again
-		if (m_bInhibit)
+		if (m_bKeyboardOnly || m_bInhibit)
 		{
-			m_bMavPower = false;
-			m_bHarmPower = false;
+			m_bMavPower = !m_bInhibit;
+			m_bHarmPower = !m_bInhibit;
 		}
-		if (m_bMavPower)
-			m_fMavWarm += dt;
-		else
+		if (!m_bMavPower)
 			m_fMavWarm = 0;
+		else if (m_bKeyboardOnly)
+			m_fMavWarm = MAV_WARM;
+		else
+			m_fMavWarm = m_fMavWarm + dt;
 		m_Maverick.m_bOn = m_fMavWarm >= MAV_WARM;
 		m_Harm.m_bOn = m_bHarmPower;
 		if (!m_Maverick.m_bOn)
@@ -1013,6 +1048,13 @@ class ISA_FC_FireControl
 			target = m_Seeker;
 			// the next missile on the rail starts caged
 			m_bUncaged = false;
+		}
+		else if (missile.m_eRadarGuidance != ISA_FC_ERadarGuidance.DEFAULT)
+		{
+			ISA_FC_Track track = m_Radar.GuidanceTrack(m_Radar.m_Bug, missile.m_eRadarGuidance);
+			if (track)
+				m_Plane.RequestLaunch(missile.m_sId, track.m_Id, track.At(ISA_FC_Sensor.Now()));
+			return;
 		}
 		else
 		{
@@ -1185,6 +1227,15 @@ class ISA_FC_FireControl
 			return;
 		m_fZoneWait = 0.5;
 
+		if (missile.m_eRadarGuidance != ISA_FC_ERadarGuidance.DEFAULT
+			&& !m_Radar.GuidanceTrack(bug.m_Id, missile.m_eRadarGuidance))
+		{
+			m_fRangeMax = 0;
+			m_fPreActive = -1;
+			m_fPreImpact = -1;
+			return;
+		}
+
 		vector sight = bug.At(ISA_FC_Sensor.Now()) - state.m_vPosition;
 		float distance = sight.Length();
 		sight.Normalize();
@@ -1229,6 +1280,18 @@ class ISA_FC_FireControl
 		ISA_FC_Ordnance.Flying(m_Plane.GetOwner(), flying);
 		foreach (ISA_FC_Shot shot : flying)
 		{
+			ISA_FC_ERadarGuidance guidance = shot.m_Weapon.m_eRadarGuidance;
+			if (!shot.m_bActive && guidance != ISA_FC_ERadarGuidance.DEFAULT)
+			{
+				ISA_FC_Track track = m_Radar.GuidanceTrack(shot.m_Target, guidance);
+				if (track)
+					m_Plane.RequestMissileSupport(shot.m_iSerial, true, track.At(now), track.m_vVelocity);
+				else if (guidance == ISA_FC_ERadarGuidance.SEMI_ACTIVE)
+				{
+					m_Plane.RequestMissileSupport(shot.m_iSerial, false, vector.Zero, vector.Zero);
+					continue;
+				}
+			}
 			ISA_FC_Flyout flyout = FlyoutOf(shot.m_iSerial);
 			if (!flyout)
 			{

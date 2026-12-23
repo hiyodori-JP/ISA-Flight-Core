@@ -245,6 +245,16 @@ class ISA_FC_ControlData
 	float m_fRollTime;
 	[Attribute("0.4", desc: "Roll rate at high angle of attack, as a share", category: "Roll")]
 	float m_fHighAoaRoll;
+	[Attribute("0", desc: "Dynamic pressure for full roll rate [Pa]. 0: use the legacy roll law", category: "Roll")]
+	float m_fRollFullPressure;
+	[Attribute("0", desc: "Dynamic pressure at and below which the low-pressure roll settings apply [Pa]", category: "Roll")]
+	float m_fRollLowPressure;
+	[Attribute("1", desc: "Roll rate at low dynamic pressure, as a share", category: "Roll")]
+	float m_fLowPressureRoll;
+	[Attribute("0", desc: "Time constant of the stick-to-roll-command lag at low dynamic pressure [s]", category: "Roll")]
+	float m_fLowPressureRollCommandTime;
+	[Attribute("1", desc: "Roll rate at full flaps, as a share, with roll scheduling enabled", category: "Roll")]
+	float m_fFlapRoll;
 
 	[Attribute("20", desc: "Largest yaw rate by the pedals [deg/s]", category: "Yaw")]
 	float m_fMaxYawRate;
@@ -302,7 +312,7 @@ class ISA_FC_GearData
 	float m_fTravel;
 	[Attribute("0.7", desc: "Damping ratio", category: "Legs")]
 	float m_fDamping;
-	[Attribute("5", desc: "Sink rate at touch down that breaks the aircraft [m/s]", category: "Legs")]
+	[Attribute("9", desc: "Sink rate at touch down that breaks the aircraft [m/s]", category: "Legs")]
 	float m_fMaxSinkRate;
 	[Attribute("4", desc: "Time to raise or lower [s]", category: "Legs")]
 	float m_fRetractTime;
@@ -368,7 +378,7 @@ class ISA_FC_StructureData
 		return Math.Lerp(m_fRadarSection, m_fLoadedRadarSection, externalShare);
 	}
 
-	[Attribute("3", desc: "Speed into the ground that destroys at a point of the airframe [m/s]")]
+	[Attribute("5", desc: "Speed into the ground that destroys at a point of the airframe [m/s]")]
 	float m_fCrashImpactSpeed;
 	[Attribute("40", desc: "Speed along the ground that destroys a sliding airframe [m/s]")]
 	float m_fCrashSlideSpeed;
@@ -549,6 +559,8 @@ class ISA_FC_LegendData
 [BaseContainerProps()]
 class ISA_FC_CockpitData
 {
+	[Attribute("1", desc: "Enable mouse interaction with the cockpit switch lists")]
+	bool m_bClickable = true;
 	[Attribute("0", desc: "Stroke HUD and colour MFDs with a scaled flight display overlay")]
 	bool m_bStrokeDisplays;
 	[Attribute(desc: "Prefab with the faces of the screens", uiwidget: UIWidgets.ResourcePickerThumbnail, params: "et")]
@@ -573,6 +585,14 @@ class ISA_FC_CockpitData
 	ResourceName m_sLayout;
 	[Attribute("0 0 0", desc: "Eye of the seated pilot")]
 	vector m_vEye;
+	[Attribute("0 0 0", desc: "HUD design eye in aircraft coordinates [m]. Zero uses the seated pilot eye.")]
+	vector m_vDesignEye;
+	[Attribute("0 0 0", desc: "HUD eye box half extents in aircraft X/Y/Z [m]. Zero disables the limit on that axis.")]
+	vector m_vHudEyeBoxHalf;
+	[Attribute("0 0 0", desc: "HUD total field of view, X horizontal and Y vertical [deg]. Zero derives that axis from the design eye and glass.")]
+	vector m_vHudTfov;
+	[Attribute("0", desc: "Lateral centre of the HUD glass [m]")]
+	float m_fHudX;
 	[Attribute("0.12", desc: "Half width of the combining glass of the HUD [m]")]
 	float m_fHudHalf;
 	[Attribute("0", desc: "Height of its lower edge [m]")]
@@ -631,6 +651,10 @@ class ISA_FC_FxData
 	bool m_bStrakes;
 	[Attribute("1 2.2 0.5", desc: "Right strake, middle of the vapour")]
 	vector m_vStrake;
+	[Attribute("0", desc: "Vapour over the upper wing at high load and angle of attack")]
+	bool m_bWingVapour;
+	[Attribute("0 0 0", desc: "Right wing upper surface, centre of the vapour in aircraft coordinates")]
+	vector m_vWingVapour;
 	[Attribute("0 1.9 -0.5", desc: "Middle of the fuselage where the transonic cloud stands")]
 	vector m_vBody;
 	[Attribute("8000", desc: "Contrails above this height [m]")]
@@ -644,7 +668,9 @@ class ISA_FC_LampData
 {
 	[Attribute("", desc: "NAV_RED, NAV_GREEN, NAV_WHITE, FORMATION, BEACON, LANDING or TAXI")]
 	string m_sKind;
-	[Attribute("0 0 0", desc: "Light position in the aircraft frame")]
+	[Attribute("", desc: "Optional attachment name from the moving airframe parts")]
+	string m_sAttachment;
+	[Attribute("0 0 0", desc: "Light position relative to the attachment or aircraft")]
 	vector m_vPosition;
 	[Attribute("1 1 1", desc: "RGB of a point light")]
 	vector m_vColor;
@@ -652,7 +678,7 @@ class ISA_FC_LampData
 	float m_fRadius;
 	[Attribute("4")]
 	float m_fIntensity;
-	[Attribute("0 0 1", desc: "Spotlight direction in the aircraft frame")]
+	[Attribute("0 0 1", desc: "Spotlight direction relative to the attachment or aircraft")]
 	vector m_vDirection;
 	[Attribute("28", desc: "Spotlight cone in degrees")]
 	float m_fCone;
@@ -665,6 +691,8 @@ class ISA_FC_AircraftData
 	string m_sPresentationId;
 	[Attribute("Aircraft", desc: "Name on the HUD")]
 	string m_sName;
+	[Attribute("1", UIWidgets.Slider, "Chase camera roll response. 0 uses the native camera, 1 follows the aircraft immediately.", params: "0 1 0.01")]
+	float m_fChaseRollFollow = 1;
 	[Attribute()]
 	ref ISA_FC_MassData m_Mass;
 	[Attribute()]
@@ -683,6 +711,8 @@ class ISA_FC_AircraftData
 	ref ISA_FC_HudData m_Hud;
 	[Attribute(desc: "Weapons and radar. Left out: an unarmed aircraft")]
 	ref ISA_FC_CombatData m_Combat;
+	[Attribute("0", desc: "Enable RWR and single-button ECM consent independently of a weapon loadout")]
+	bool m_bEcmToggle;
 	[Attribute(desc: "Moving parts of the airframe, each a model of its own. See ISA_FC_Airframe")]
 	ref array<ref ISA_FC_PartData> m_aParts;
 	[Attribute(desc: "Cockpit with live screens. Left out: the instruments are drawn on the player's screen")]
@@ -693,6 +723,11 @@ class ISA_FC_AircraftData
 	ref array<ref ISA_FC_LampData> m_aLights;
 	[Attribute(desc: "What the pilot's hands hold. Left out: the hands stay as the seat's animation has them")]
 	ref ISA_FC_HandsData m_Hands;
+
+	bool HasClickableCockpit()
+	{
+		return m_Cockpit && m_Cockpit.m_bClickable && m_Cockpit.m_aSwitches && !m_Cockpit.m_aSwitches.IsEmpty();
+	}
 
 	//------------------------------------------------------------------------------------------------
 	static ISA_FC_AircraftData Load(ResourceName path)

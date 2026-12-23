@@ -50,7 +50,11 @@ def load(name):
 
     data = make("ISA_FC_AircraftData")
     stack = [data]
-    text = (ROOT / ("Configs/Aircraft/ISA_FC_%s.conf" % name)).read_text(encoding="utf-8")
+    relative = pathlib.Path("Configs/Aircraft/ISA_FC_%s.conf" % name)
+    path = ROOT / relative
+    if name == "F16C" and not path.is_file():
+        path = ROOT.parent / "F-16C" / relative
+    text = path.read_text(encoding="utf-8")
     for line in text.splitlines()[1:]:
         line = line.strip()
         obj = re.match(r'(?:(m_\w+) )?(ISA_FC_\w+) "\{\w+\}" \{', line)
@@ -68,7 +72,8 @@ def load(name):
         elif line == "}":
             if stack:
                 stack.pop()
-        elif line:
+        # Bare array values belong to systems such as cockpit switches that the simulator does not use.
+        elif line and not isinstance(stack[-1], list):
             key, rest = line.split(" ", 1)
             setattr(stack[-1], key, value(rest))
     return data
@@ -144,6 +149,7 @@ class Aircraft:
         self.vel = [0, 0, 0]
         self.right, self.up, self.fwd = [1, 0, 0], [0, 1, 0], [0, 0, 1]
         self.p = self.q = self.r = 0
+        self.roll_command = 0
         self.engine = "RUNNING"
         self.rpm = d.m_Engine.m_fIdleRpm
         self.ab = 0
@@ -159,6 +165,7 @@ class Aircraft:
         self.touching = [True] * len(d.m_Gear.m_aWheels)
         # inputs
         self.in_pitch = self.in_roll = self.in_yaw = self.throttle = 0
+        self.cat3 = False
         self.gear_down, self.in_flaps, self.brake, self.parking = True, 0, 0, False
 
     def mass(self):
@@ -283,7 +290,7 @@ class Aircraft:
         self.load = dot(self.force, self.up) / (mass * G)
         if d.m_Control.m_fBreakingG > 0 and not self.ground and abs(self.load) > d.m_Control.m_fBreakingG:
             self.crash("broke at %.1f g" % self.load)
-        pa, ya, ra = self.step_controls(qbar, alpha, beta, mass)
+        pa, ya, ra = self.step_controls(qbar, alpha, beta, mass, dt)
         m = d.m_Mass
         pa += self.mp / m.m_fInertiaPitch
         ya += self.my / m.m_fInertiaYaw
@@ -298,6 +305,23 @@ class Aircraft:
         f = add(self.fwd, mul(add(mul(self.up, self.q), mul(self.right, self.r)), dt))
         u = add(self.up, mul(add(mul(self.fwd, -self.q), mul(self.right, self.p)), dt))
         self.orient(f, u)
+        # a wreck rests on the ground (mirrors ISA_FC_FlightModel): the lowest point never goes below it
+        if self.crashed:
+            lowest = min([self.pos[1] + self.turned(sub(p.m_vPosition, d.m_Mass.m_vCentreOfGravity))[1]
+                          for p in d.m_Structure.m_aPoints] +
+                         ([self.pos[1] + self.turned(self.wheel_offset(w))[1]
+                           for w in range(len(d.m_Gear.m_aWheels))] if self.gear > 0.95 else []), default=1e9)
+            if lowest < 0:
+                self.pos[1] -= lowest
+                if self.vel[1] < 0:
+                    self.vel[1] = 0
+                keep = max(0, 1 - 3 * dt)
+                self.vel[0] *= keep
+                self.vel[2] *= keep
+                self.p *= keep
+                self.q *= keep
+                self.r *= keep
+                self.ground = True
         if (self.ground and self.parking and not self.crashed and length(self.vel) < 0.3
                 and self.thrust < d.m_Gear.m_fBrakeFriction * mass * G * 0.5):
             self.vel[0] = self.vel[2] = 0
@@ -353,7 +377,7 @@ class Aircraft:
             self.force = add(self.force, mul(norm(way), force * lift))
         self.force = sub(self.force, mul(self.right, force * a.m_fSideForce * clamp(beta, -0.5, 0.5)))
 
-    def step_controls(self, qbar, alpha, beta, mass):
+    def step_controls(self, qbar, alpha, beta, mass, dt=DT):
         c = self.d.m_Control
         ratio = qbar / max(1, c.m_fFullControlPressure)
         authority = 0 if self.crashed or self.rpm <= 0.3 else clamp(ratio, 0, 1)
@@ -413,9 +437,20 @@ class Aircraft:
             pa -= sign(alpha) * c.m_fStallPitchDown * past
         pmax = c.m_fMaxRollRate * D2R
         pacc = c.m_fMaxRollAccel * D2R * fast
-        if self.gear > 0.5:
+        roll_demand = roll
+        if c.m_fRollFullPressure > 0:
+            pressure_blend = share(qbar, c.m_fRollLowPressure, c.m_fRollFullPressure)
+            pmax *= lerp(c.m_fLowPressureRoll, 1, pressure_blend)
+            cruise_roll = c.m_fCat3Roll if c.m_bFlyByWire and self.cat3 else 1
+            gear_roll = lerp(cruise_roll, c.m_fGearRoll, self.gear)
+            flap_roll = lerp(1, c.m_fFlapRoll, self.flaps)
+            pmax *= min(gear_roll, flap_roll)
+            command_time = lerp(c.m_fLowPressureRollCommandTime, 0, pressure_blend)
+            self.roll_command = lag(self.roll_command, roll, command_time, dt) if authority > 0 else 0
+            roll_demand = self.roll_command
+        elif self.gear > 0.5:
             pmax *= c.m_fGearRoll
-        porder = roll * pmax * lerp(1, c.m_fHighAoaRoll, share(abs(adeg), 12, 28))
+        porder = roll_demand * pmax * lerp(1, c.m_fHighAoaRoll, share(abs(adeg), 12, 28))
         if c.m_bRollOnPath and not self.ground and adeg > 5:
             limit = 0.55 / math.tan(min(alpha, 1.2))
             porder = clamp(porder, -limit, limit)

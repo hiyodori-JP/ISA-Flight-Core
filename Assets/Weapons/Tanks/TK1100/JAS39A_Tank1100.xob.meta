@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{5A39C0DE00005033}Assets/Weapons/Tanks/TK1100/JAS39A_Tank1100.xob"
+ Name "{5A39C0DE00005033}ISA Flight Core/Assets/Weapons/Tanks/TK1100/JAS39A_Tank1100.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{5A39C0DE00005034}" {
      SourceMaterial "JAS39_Tank"
-     AssignedMaterial "{5A39C0DE00005032}Assets/Weapons/Tanks/TK1100/Data/JAS39_Tank.emat"
+     AssignedMaterial "{5A39C0DE00005032}ISA Flight Core/Assets/Weapons/Tanks/TK1100/Data/JAS39_Tank.emat"
     }
    }
    MeshParams {

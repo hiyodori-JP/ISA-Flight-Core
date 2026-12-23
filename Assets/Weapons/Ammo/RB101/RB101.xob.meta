@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{5A39C0DE00006010}Assets/Weapons/Ammo/RB101/RB101.xob"
+ Name "{5A39C0DE00006010}ISA Flight Core/Assets/Weapons/Ammo/RB101/RB101.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{5A39C0DE00006011}" {
      SourceMaterial "ISA_FC_RB101"
-     AssignedMaterial "{5A39C0DE0000600F}Assets/Weapons/Ammo/RB101/Data/ISA_FC_RB101.emat"
+     AssignedMaterial "{5A39C0DE0000600F}ISA Flight Core/Assets/Weapons/Ammo/RB101/Data/ISA_FC_RB101.emat"
     }
    }
    MeshParams {

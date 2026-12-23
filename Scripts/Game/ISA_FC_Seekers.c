@@ -928,16 +928,19 @@ class ISA_FC_Hts
 
 
 
-	void Update(ISA_FC_State state, bool aboard, float dt)
+	void Update(ISA_FC_State state, bool aboard, float dt, bool readyImmediately = false)
 
 	{
 
 		m_bAboard = aboard;
 
 		if (Active())
-
-			m_fPowered += dt;
-
+		{
+			if (readyImmediately)
+				m_fPowered = WARM;
+			else
+				m_fPowered = m_fPowered + dt;
+		}
 		else
 
 			m_fPowered = 0;

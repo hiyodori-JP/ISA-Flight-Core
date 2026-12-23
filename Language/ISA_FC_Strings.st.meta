@@ -1,0 +1,9 @@
+MetaFileClass {
+ Name "{E2E409E737265F8A}Language/ISA_FC_Strings.st"
+ Configurations {
+  StringTableResourceClass PC {
+  }
+  StringTableResourceClass HEADLESS : PC {
+  }
+ }
+}

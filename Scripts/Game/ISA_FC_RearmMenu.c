@@ -406,18 +406,18 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 
 		Rect(0, 0, screenW, screenH, SHADE);
 		Rect(left, top, WIDE, HIGH, PANEL);
-		Label(left + 16, top + 28, data.m_sName + "  REARM / REFUEL", TEXT, 22, 0);
+		Label(left + 16, top + 28, WidgetManager.Translate("#ISA_FC_UI_REARM_TITLE", data.m_sName), TEXT, 22, 0);
 		Label(left + WIDE - 24, top + 28, "X", TEXT, 20);
 		Button(left + WIDE - 44, top + 8, 40, 40, DEED_CANCEL);
 
 		// the sliders
 		float x = left + 590;
-		Slider(x, top + 70, "FUEL", m_Load.m_fFuel / Math.Max(1, Capacity()), string.Format("%1 lb", Math.Round(m_Load.m_fFuel * POUNDS)), DEED_FUEL);
+		Slider(x, top + 70, "#ISA_FC_UI_FUEL", m_Load.m_fFuel / Math.Max(1, Capacity()), string.Format("%1 lb", Math.Round(m_Load.m_fFuel * POUNDS)), DEED_FUEL);
 		if (combat)
 			Armament(left, top, x, combat);
 
 		Rect(x, top + 350, 495, 44, GREEN);
-		Label(x + 247, top + 372, "REARM / REFUEL ALL", TEXT, 18);
+		Label(x + 247, top + 372, "#ISA_FC_UI_REARM_REFUEL_ALL", TEXT, 18);
 		Button(x, top + 350, 495, 44, DEED_FILL);
 
 		Foot(left, top, data, combat);
@@ -448,15 +448,15 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 		PylonMap(left + 16, top + 60, combat);
 		Stations(left + 16, top + 350, combat);
 
-		Slider(x, top + 100, "GUN AMMO", m_Load.m_iRounds / Math.Max(1.0, combat.m_Gun.m_iRounds), m_Load.m_iRounds.ToString(), DEED_ROUNDS);
-		Label(x, top + 144, "AMMO TYPE", TEXT, 16, 0);
+		Slider(x, top + 100, "#ISA_FC_UI_GUN_AMMO", m_Load.m_iRounds / Math.Max(1.0, combat.m_Gun.m_iRounds), m_Load.m_iRounds.ToString(), DEED_ROUNDS);
+		Label(x, top + 144, "#ISA_FC_UI_AMMO_TYPE", TEXT, 16, 0);
 		Frame(x + 155, top + 132, 340, 26, EDGE);
 		Label(x + 163, top + 145, combat.m_Arsenal.Ammo(m_Load.m_iAmmo).m_sName, TEXT, 15, 0);
 		Button(x + 155, top + 132, 340, 26, DEED_AMMO);
-		Slider(x, top + 172, "FLARE", m_Load.m_iFlares / Math.Max(1.0, combat.m_iFlares), m_Load.m_iFlares.ToString(), DEED_FLARES);
-		Slider(x, top + 202, "CHAFF", m_Load.m_iChaff / Math.Max(1.0, combat.m_iChaff), m_Load.m_iChaff.ToString(), DEED_CHAFF);
+		Slider(x, top + 172, "#ISA_FC_UI_FLARE", m_Load.m_iFlares / Math.Max(1.0, combat.m_iFlares), m_Load.m_iFlares.ToString(), DEED_FLARES);
+		Slider(x, top + 202, "#ISA_FC_UI_CHAFF", m_Load.m_iChaff / Math.Max(1.0, combat.m_iChaff), m_Load.m_iChaff.ToString(), DEED_CHAFF);
 
-		Label(x, top + 276, "SELECT LOADOUT:", TEXT, 16, 0);
+		Label(x, top + 276, "#ISA_FC_UI_SELECT_LOADOUT", TEXT, 16, 0);
 		Frame(x, top + 292, 495, 28, EDGE);
 		Label(x + 8, top + 306, m_sLoadout, TEXT, 15, 0);
 		Label(x + 482, top + 306, "v", TEXT, 14);
@@ -469,16 +469,16 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 		float foot = top + HIGH - 70;
 		Rect(left, foot, WIDE, 70, BAR);
 		Rect(left + 16, foot + 18, 160, 38, GREY);
-		Label(left + 96, foot + 37, "CANCEL", TEXT, 18);
+		Label(left + 96, foot + 37, "#ISA_FC_UI_CANCEL", TEXT, 18);
 		Button(left + 16, foot + 18, 160, 38, DEED_CANCEL);
 		Rect(left + WIDE - 176, foot + 18, 160, 38, GREEN);
-		Label(left + WIDE - 96, foot + 37, "OK", TEXT, 18);
+		Label(left + WIDE - 96, foot + 37, "#ISA_FC_UI_OK", TEXT, 18);
 		Button(left + WIDE - 176, foot + 18, 160, 38, DEED_OK);
 
 		// the laser code of bombs and laser missiles: the first digit is fixed, a click turns one of the others
 		if (combat)
 		{
-			Label(left + 212, foot + 37, "BOMB CODE   1", TEXT, 16, 0);
+			Label(left + 212, foot + 37, "#ISA_FC_UI_BOMB_CODE_1", TEXT, 16, 0);
 			for (int digit = 1; digit <= 3; digit++)
 			{
 				int place = 100;
@@ -501,10 +501,10 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 		int colour = TEXT;
 		if (total > most)
 			colour = RED;
-		Label(left + 440, foot + 28, "TOTAL WEIGHT", TEXT, 16, 1);
+		Label(left + 440, foot + 28, "#ISA_FC_UI_TOTAL_WEIGHT", TEXT, 16, 1);
 		Label(left + 550, foot + 28, string.Format("%1 / %2", total, most), colour, 21);
 		Label(left + 550, foot + 54, "lbs", TEXT, 14);
-		Label(left + 660, foot + 28, "MAXIMUM WEIGHT", TEXT, 16, 0);
+		Label(left + 660, foot + 28, "#ISA_FC_UI_MAXIMUM_WEIGHT", TEXT, 16, 0);
 	}
 
 	//! The aircraft from ahead, with the stations under the wing
@@ -649,7 +649,7 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 				if (store)
 					rows.Insert(store.m_sName);
 				else
-					rows.Insert("EMPTY");
+					rows.Insert("#ISA_FC_UI_EMPTY");
 			}
 			y = top + 60;
 		}
@@ -754,7 +754,7 @@ class ISA_FC_RearmMenu : ChimeraMenuBase
 		widget.SetVisible(true);
 		widget.SetExactFontSize(size);
 		widget.SetColorInt(colour);
-		widget.SetText(text);
+		widget.SetText(WidgetManager.Translate(text));
 		FrameSlot.SetAlignment(widget, side, 0.5);
 		FrameSlot.SetPos(widget, x, y);
 	}

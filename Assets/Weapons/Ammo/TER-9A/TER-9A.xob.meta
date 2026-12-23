@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6A30}Assets/Weapons/Ammo/TER-9A/TER-9A.xob"
+ Name "{6C2F1A7E9B4D6A30}ISA Flight Core/Assets/Weapons/Ammo/TER-9A/TER-9A.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4D6A31}" {
      SourceMaterial "ISA_FC_TER9A"
-     AssignedMaterial "{6C2F1A7E9B4D6A20}Assets/Weapons/Ammo/TER-9A/Data/ISA_FC_TER9A.emat"
+     AssignedMaterial "{6C2F1A7E9B4D6A20}ISA Flight Core/Assets/Weapons/Ammo/TER-9A/Data/ISA_FC_TER9A.emat"
     }
    }
    MeshParams {

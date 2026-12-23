@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6B30}Assets/Items/SOFLAM/SOFLAM.xob"
+ Name "{6C2F1A7E9B4D6B30}ISA Flight Core/Assets/Items/SOFLAM/SOFLAM.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4D6B31}" {
      SourceMaterial "ISA_FC_SOFLAM"
-     AssignedMaterial "{6C2F1A7E9B4D6B20}Assets/Items/SOFLAM/Data/ISA_FC_SOFLAM.emat"
+     AssignedMaterial "{6C2F1A7E9B4D6B20}ISA Flight Core/Assets/Items/SOFLAM/Data/ISA_FC_SOFLAM.emat"
     }
    }
    MeshParams {

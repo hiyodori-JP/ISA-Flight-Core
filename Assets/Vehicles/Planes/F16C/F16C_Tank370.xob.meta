@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DE401}Assets/Vehicles/Planes/F16C/F16C_Tank370.xob"
+ Name "{6C2F1A7E9B4DE401}ISA Flight Core/Assets/Vehicles/Planes/F16C/F16C_Tank370.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4DE410}" {
      SourceMaterial "ISA_FC_F16Detail"
-     AssignedMaterial "{6C2F1A7E9B4DE842}Assets/Vehicles/Planes/F16C/Data/ISA_FC_F16Detail.emat"
+     AssignedMaterial "{6C2F1A7E9B4DE842}ISA Flight Core/Assets/Vehicles/Planes/F16C/Data/ISA_FC_F16Detail.emat"
     }
    }
    MeshParams {

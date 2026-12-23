@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DA110}Assets/Weapons/Ammo/AIM-9X/Data/AIM-9X_BCR.edds"
+ Name "{6C2F1A7E9B4DA110}ISA Flight Core/Assets/Weapons/Ammo/AIM-9X/Data/AIM-9X_BCR.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6511}Assets/Weapons/Ammo/GBU-10/Data/GBU-10_NMO.edds"
+ Name "{6C2F1A7E9B4D6511}ISA Flight Core/Assets/Weapons/Ammo/GBU-10/Data/GBU-10_NMO.edds"
  Configurations {
   PNGResourceClass PC : "{A968DA7F9A1E3A3E}Configs/System/ResourceTypes/PC/TextureNType.conf" {
   }

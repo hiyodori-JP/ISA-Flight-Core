@@ -8,9 +8,9 @@ modded class CharacterCamera1stPersonVehicle
 	protected static const float ISA_LEAN_FULL = 110;    // [deg] and where it is all the way over
 	protected static const float ISA_NOD = 0.11;         // [m] and forward over the lap when looking down
 	protected static const float ISA_PER_COUNT = 2.2;    // [deg] for one count of the mouse, at the game's sensitivity 1
-	protected static const float ISA_SHIFT_PER_COUNT = 0.004; // [m] the head moves for one count of the mouse, Alt held
-	protected static const float ISA_SHIFT_UP = 0.12;    // [m] how far the head moves up or down with Alt
-	protected static const float ISA_ZOOM_STEP = 1.15;   // the view narrows by this for a notch of the wheel, Alt held
+	protected static const float ISA_SHIFT_PER_COUNT = 0.004; // [m] head movement per mouse count
+	protected static const float ISA_SHIFT_UP = 0.12;    // [m] maximum up or down head movement
+	protected static const float ISA_ZOOM_STEP = 1.15;   // zoom factor per wheel notch
 	protected static const float ISA_ZOOM_MOST = 5;
 	// where the seated pilot's eye is from the cockpit's design eye
 	protected static const float ISA_LOW = -0.063;   // the eye level with a third down the HUD's glass (2.66 to 2.915 m up)
@@ -23,9 +23,9 @@ modded class CharacterCamera1stPersonVehicle
 	protected bool m_bIsaSeat;
 	protected bool m_bIsaRear;
 	protected vector m_aIsaTurn[3];                      // the way the view is turned, in the aircraft
-	protected vector m_vIsaShift;                        // [m] where the pilot moved the head with Alt and the mouse
+	protected vector m_vIsaShift;                        // [m] head offset set with the mouse
 	protected float m_fIsaZoom = 1;
-	protected float m_fIsaWheelAt;                       // [s] the last notch of the wheel taken for the zoom                      // how far the view is zoomed with Alt and the wheel, kept
+	protected float m_fIsaWheelAt;                       // [s] time of the last wheel zoom
 
 	override void OnActivate(ScriptedCameraItem pPrevCamera, ScriptedCameraItemResult pPrevCameraResult)
 	{
@@ -81,9 +81,7 @@ modded class CharacterCamera1stPersonVehicle
 			return;
 		}
 
-		MenuManager menus = GetGame().GetMenuManager();
-		bool away = ISA_FC_CockpitMenu.CursorOut() || ISA_FC_PilotController.s_bSlewing || (menus && (menus.IsAnyMenuOpen() || menus.IsAnyDialogOpen()))
-			|| SCR_EditorManagerEntity.IsOpenedInstance();
+		bool away = ISA_FC_CockpitMenu.CursorOut() || ISA_FC_PilotController.s_bSlewing || ISA_FC_SeatInput.MenuBlocks();
 		if (!away)
 		{
 			float step = ISA_PER_COUNT * IsaSensitivity();
@@ -91,8 +89,8 @@ modded class CharacterCamera1stPersonVehicle
 			float up = input.GetActionValue("ISA_FC_LookUp") - input.GetActionValue("ISA_FC_LookDown");
 			if (input.GetActionValue("ISA_FC_HeadMove") > 0.5)
 			{
-				// Alt held: the mouse moves the head up and down only, to see past the canopy's frame; the wheel
-				// zooms, and the zoom stays when Alt is let go. J puts both back, Alt held or not
+				// While the view control is held, the mouse shifts the head vertically and the wheel zooms.
+				// The zoom persists on release. The view reset input resets both adjustments.
 				float move = ISA_SHIFT_PER_COUNT * IsaSensitivity();
 				input.ActivateContext("ISA_FC_CursorContext");    // where the wheel is read
 				// a step for each notch, whatever the size of the value: the wheel's is read only for its sign
@@ -223,5 +221,114 @@ modded class CharacterCamera1stPersonVehicle
 		if (m_fIsaWide > 1)
 			sensitivity *= Math.Lerp(1, Math.Clamp(now / m_fIsaWide, 0.1, 1), Math.Clamp(curve, 0, 1));
 		return sensitivity;
+	}
+}
+//! The aircraft's attitude carries the chase camera and its local freelook orbit.
+modded class CharacterCamera3rdPersonVehicle
+{
+	protected float m_fIsaChaseRollFollow;
+	protected bool m_bIsaChaseRollReady;
+	protected vector m_vIsaChaseForward;
+	protected vector m_vIsaChaseUp;
+
+	override void InitCameraData()
+	{
+		super.InitCameraData();
+		m_bIsaChaseRollReady = false;
+		m_fIsaChaseRollFollow = 0;
+		if (!m_OwnerVehicle || CharacterCamera3rdPersonTurret.Cast(this))
+			return;
+
+		ISA_FC_AircraftComponent plane = ISA_FC_AircraftComponent.Cast(m_OwnerVehicle.FindComponent(ISA_FC_AircraftComponent));
+		if (!plane || !plane.GetData())
+			return;
+
+		m_fIsaChaseRollFollow = Math.Clamp(plane.GetData().m_fChaseRollFollow, 0, 1);
+		if (m_fIsaChaseRollFollow > 0)
+			m_bUseNoParent = false;
+	}
+
+	override void OnActivate(ScriptedCameraItem pPrevCamera, ScriptedCameraItemResult pPrevCameraResult)
+	{
+		bool fromCockpit = m_Input && CharacterCamera1stPersonVehicle.Cast(pPrevCamera);
+		vector look;
+		if (fromCockpit)
+			look = m_Input.GetLookAtAngles();
+
+		super.OnActivate(pPrevCamera, pPrevCameraResult);
+		// The orbit starts from the aircraft axes, so discard the native seat heading correction.
+		if (fromCockpit && m_fIsaChaseRollFollow > 0)
+			m_Input.SetLookAtAngles(look);
+	}
+
+	override void OnUpdate(float pDt, out ScriptedCameraItemResult pOutResult)
+	{
+		super.OnUpdate(pDt, pOutResult);
+		if (m_fIsaChaseRollFollow <= 0 || !m_OwnerVehicle || !m_OwnerCharacter)
+			return;
+
+		vector aircraft[4], seat[4];
+		m_OwnerVehicle.GetWorldTransform(aircraft);
+		m_OwnerCharacter.GetWorldTransform(seat);
+
+		float focus;
+		if (m_CharacterCameraHandler)
+			focus = m_CharacterCameraHandler.GetFocusMode();
+
+		// Keep the native pivot and aimpoint. Measure the camera height along the aircraft's up axis.
+		float height = m_fHeight + focus;
+		float nativeHeight = height;
+		if (pOutResult.m_bAllowCollisionSolver)
+			nativeHeight = height * aircraft[1][1];
+
+		vector offset = aircraft[1].InvMultiply3(seat) * height;
+		offset = offset - Vector(0, nativeHeight, 0);
+		pOutResult.m_CameraTM[3] = pOutResult.m_CameraTM[3] + offset;
+
+		// Reuse native freelook and angular lag, with the camera elevation and focus in aircraft space.
+		CalculateLookAngles(vector.Zero, vector.Zero, pOutResult);
+		float tilt = m_fAngleThirdPerson;
+		if (focus > 0)
+		{
+			float pitch = (m_fUpDownAngleCurrent + m_fInertiaAngle) * Math.DEG2RAD - tilt;
+			tilt = tilt + pitch * 0.65 * focus;
+		}
+		vector pivot = pOutResult.m_CameraTM[3];
+		SCR_Math3D.RotateAround(pOutResult.m_CameraTM, pivot, pOutResult.m_CameraTM[0], tilt, pOutResult.m_CameraTM);
+
+		if (m_fIsaChaseRollFollow < 1)
+			IsaSmoothChaseRoll(pDt, aircraft);
+
+		// CameraTM uses the character's model space. Compose the aircraft and orbit bases before converting.
+		pOutResult.m_fPositionModelSpace = 1;
+		for (int i = 0; i < 3; i++)
+		{
+			vector axis = pOutResult.m_CameraTM[i].Multiply3(aircraft);
+			pOutResult.m_CameraTM[i] = axis.InvMultiply3(seat);
+		}
+	}
+
+	protected void IsaSmoothChaseRoll(float dt, inout vector aircraft[4])
+	{
+		vector forward = aircraft[2];
+		float alignment = vector.Dot(m_vIsaChaseForward, forward);
+		if (m_bIsaChaseRollReady && alignment > -0.999)
+		{
+			// Carry the previous up through the shortest rotation between the two forward axes.
+			// This preserves pitch and yaw changes immediately and leaves only bank to smooth.
+			float correction = vector.Dot(m_vIsaChaseUp, forward) / (1 + alignment);
+			vector up = m_vIsaChaseUp - (m_vIsaChaseForward + forward) * correction;
+			up.Normalize();
+			vector right = ISA_FC_Math.Cross(up, forward);
+			float sine = vector.Dot(aircraft[1], right);
+			float cosine = vector.Dot(aircraft[1], up);
+			float blend = 1 - Math.Pow(1 - m_fIsaChaseRollFollow, Math.Max(0, dt) * 60);
+			float step = Math.Atan2(sine, cosine) * blend;
+			aircraft[1] = up * Math.Cos(step) + right * Math.Sin(step);
+			aircraft[0] = ISA_FC_Math.Cross(aircraft[1], forward);
+		}
+		m_vIsaChaseForward = forward;
+		m_vIsaChaseUp = aircraft[1];
+		m_bIsaChaseRollReady = true;
 	}
 }

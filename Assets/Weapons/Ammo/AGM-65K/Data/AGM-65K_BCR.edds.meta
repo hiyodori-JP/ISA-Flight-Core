@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DA710}Assets/Weapons/Ammo/AGM-65K/Data/AGM-65K_BCR.edds"
+ Name "{6C2F1A7E9B4DA710}ISA Flight Core/Assets/Weapons/Ammo/AGM-65K/Data/AGM-65K_BCR.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

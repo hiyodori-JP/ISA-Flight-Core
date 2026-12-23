@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6210}Assets/Weapons/Ammo/GBU-38/Data/GBU-38_BCR.edds"
+ Name "{6C2F1A7E9B4D6210}ISA Flight Core/Assets/Weapons/Ammo/GBU-38/Data/GBU-38_BCR.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

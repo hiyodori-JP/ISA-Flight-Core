@@ -8,6 +8,7 @@ class ISA_FC_FlightModel
 	protected ref ISA_FC_AircraftData m_Data;
 	protected ref ISA_FC_Engine m_Engine;
 	protected float m_fEngineOffset;
+	protected float m_fRollCommand;
 
 	// sums of one step
 	protected vector m_vForce;
@@ -112,7 +113,7 @@ class ISA_FC_FlightModel
 
 		// rotation: what the controls and the airflow do, then what the ground does
 		float pitchAccel, yawAccel, rollAccel;
-		StepControls(state, inputs, mass, pressure, alpha, beta, pitchAccel, yawAccel, rollAccel);
+		StepControls(state, inputs, mass, pressure, alpha, beta, dt, pitchAccel, yawAccel, rollAccel);
 		pitchAccel += m_fMomentPitch / Math.Max(1, m_Data.m_Mass.m_fInertiaPitch);
 		yawAccel += m_fMomentYaw / Math.Max(1, m_Data.m_Mass.m_fInertiaYaw);
 		rollAccel += m_fMomentRoll / Math.Max(1, m_Data.m_Mass.m_fInertiaRoll);
@@ -126,6 +127,32 @@ class ISA_FC_FlightModel
 		state.m_fYawRate = Math.Clamp(state.m_fYawRate + yawAccel * dt, -8, 8);
 		state.m_fRollRate = Math.Clamp(state.m_fRollRate + rollAccel * dt, -8, 8);
 		state.Rotate(dt);
+
+		// a wreck rests on the ground: once she is lost, the lowest point of the airframe (and of the wheels,
+		// gear down) never goes below it, however she came down. The contact probes only reach 1.5 m above a
+		// point, so a wreck that got deeper than that used to fall through the world for ever
+		if (state.m_bCrashed)
+		{
+			float lowest = 1000000;
+			for (int i = 0; i < m_Data.m_Structure.m_aPoints.Count(); i++)
+				lowest = Math.Min(lowest, state.m_vPosition[1] + state.Turned(PointOffset(i))[1]);
+			if (state.m_fGear > 0.95)
+				for (int w = 0; w < m_Data.m_Gear.m_aWheels.Count(); w++)
+					lowest = Math.Min(lowest, state.m_vPosition[1] + state.Turned(WheelOffset(w))[1]);
+			if (lowest < environment.m_fGroundHeight)
+			{
+				state.m_vPosition[1] = state.m_vPosition[1] + environment.m_fGroundHeight - lowest;
+				if (state.m_vVelocity[1] < 0)
+					state.m_vVelocity[1] = 0;
+				float keep = Math.Max(0, 1 - 3 * dt);
+				state.m_vVelocity[0] = state.m_vVelocity[0] * keep;
+				state.m_vVelocity[2] = state.m_vVelocity[2] * keep;
+				state.m_fPitchRate *= keep;
+				state.m_fYawRate *= keep;
+				state.m_fRollRate *= keep;
+				state.m_bOnGround = true;
+			}
+		}
 
 		// grip that works by sliding speed alone would let a braked aircraft creep: standing, it is held
 		if (state.m_bOnGround && inputs.m_bParkingBrake && !state.m_bCrashed && state.m_vVelocity.Length() < 0.3
@@ -175,6 +202,11 @@ class ISA_FC_FlightModel
 		else if (state.m_bOnGround && state.m_vVelocity.LengthSq() < 1)
 			hook = 0;
 		state.m_fHook = ISA_FC_Math.Approach(state.m_fHook, hook, dt * 1.25);
+
+		float launchBar = 0;
+		if (inputs.m_bLaunchBarDown && state.m_fGear >= 0.95 && !state.m_bCrashed)
+			launchBar = 1;
+		state.m_fLaunchBar = ISA_FC_Math.Approach(state.m_fLaunchBar, launchBar, dt * 1.25);
 
 		// the refuelling probe goes out and back in as ordered, on the ground or in the air, in 4 s
 		float probe = 0;
@@ -265,7 +297,7 @@ class ISA_FC_FlightModel
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void StepControls(ISA_FC_State state, ISA_FC_Inputs inputs, float mass, float pressure, float alpha, float beta,
+	protected void StepControls(ISA_FC_State state, ISA_FC_Inputs inputs, float mass, float pressure, float alpha, float beta, float dt,
 		out float pitchAccel, out float yawAccel, out float rollAccel)
 	{
 		ISA_FC_ControlData control = m_Data.m_Control;
@@ -389,12 +421,37 @@ class ISA_FC_FlightModel
 
 		// roll
 		float rollRateMax = control.m_fMaxRollRate * Math.DEG2RAD;
-		if (heavy)
-			rollRateMax *= control.m_fCat3Roll;
-		if (state.m_fGear > 0.5)
-			rollRateMax *= control.m_fGearRoll;
+		float rollDemand = roll;
+		if (control.m_fRollFullPressure > 0)
+		{
+			float pressureBlend = ISA_FC_Math.Share(pressure, control.m_fRollLowPressure, control.m_fRollFullPressure);
+			rollRateMax *= Math.Lerp(control.m_fLowPressureRoll, 1, pressureBlend);
+
+			// Blend from cruise to landing gains as the gear moves. Use the tighter of the gear and flap limits.
+			float cruiseRoll = 1;
+			if (control.m_bFlyByWire && inputs.m_bCat3)
+				cruiseRoll = control.m_fCat3Roll;
+			float gearRoll = Math.Lerp(cruiseRoll, control.m_fGearRoll, state.m_fGear);
+			float flapRoll = Math.Lerp(1, control.m_fFlapRoll, state.m_fFlaps);
+			rollRateMax *= Math.Min(gearRoll, flapRoll);
+
+			float commandTime = Math.Lerp(control.m_fLowPressureRollCommandTime, 0, pressureBlend);
+			if (authority > 0)
+				m_fRollCommand = ISA_FC_Math.Lag(m_fRollCommand, roll, commandTime, dt);
+			else
+				m_fRollCommand = 0;
+			rollDemand = m_fRollCommand;
+		}
+		else
+		{
+			if (heavy)
+				rollRateMax *= control.m_fCat3Roll;
+			if (state.m_fGear > 0.5)
+				rollRateMax *= control.m_fGearRoll;
+		}
 		float rollAccelMax = control.m_fMaxRollAccel * Math.DEG2RAD * fast;
-		float rollOrder = roll * rollRateMax * Math.Lerp(1, control.m_fHighAoaRoll, ISA_FC_Math.Share(Math.AbsFloat(alphaDeg), 12, 28));
+		float aoaRoll = ISA_FC_Math.Share(Math.AbsFloat(alphaDeg), 12, 28);
+		float rollOrder = rollDemand * rollRateMax * Math.Lerp(1, control.m_fHighAoaRoll, aoaRoll);
 		// with the nose high above the flight path, a fast roll would ask more of the rudder than it has
 		if (control.m_bRollOnPath && !state.m_bOnGround && alphaDeg > 5)
 		{
@@ -537,6 +594,7 @@ class ISA_FC_FlightModel
 	{
 		ISA_FC_GearData gear = m_Data.m_Gear;
 		state.m_bOnGround = false;
+		state.m_iWheelContacts = 0;
 		int count = gear.m_aWheels.Count();
 		if (state.m_fGear < 0.95 || count == 0 || environment.m_aWheels.Count() < count)
 			return;
@@ -560,6 +618,8 @@ class ISA_FC_FlightModel
 				continue;
 			}
 			state.m_bOnGround = true;
+			if (i < 16)
+				state.m_iWheelContacts |= 1 << i;
 
 			vector velocity = state.PointVelocity(offset);
 			vector normal = contact.m_vNormal;

@@ -191,7 +191,7 @@ class ISA_FC_DisplayStation
 	int m_iBrightness = 10;
 	int m_iContrast = 5;
 	ref ISA_FC_FlightKeypad m_Keypad = new ISA_FC_FlightKeypad();
-	// Seat-local instrument. It does not need a loadout or a fire-control component.
+	// The pilot can display the fire-control radar. The rear instrument has its own picture.
 	ref ISA_FC_Radar m_Scope;
 	protected ref ISA_FC_Sensor m_ScopeSensor;
 	protected ref array<ref ISA_FC_Target> m_aScopeReturns;
@@ -248,7 +248,7 @@ class ISA_FC_DisplayStation
 	{
 		bool main = panel;
 		if (pilot) main = pilot.m_bMain;
-		else if (state.m_Twin) main = state.m_Twin.MainPower();
+		else if (state.m_Twin) main = state.m_Twin.MainPower(state.m_bKeyboardPower);
 		if (state.m_Twin)
 			panel = main && (m_bRear || panel);
 		Power(panel);
@@ -376,23 +376,32 @@ class ISA_FC_DisplayStation
 		return "";
 	}
 
-	void ToggleScope()
+	void ToggleScope(ISA_FC_RadarData profile = null, ISA_FC_Radar fireControl = null)
 	{
 		if (m_Scope || !m_bBus || !Screen(2) || !Screen(2).m_bPowered)
 		{
 			m_Scope = null;
 			return;
 		}
-		// Same defaults as a standard Flight Core air-search set.
-		ISA_FC_RadarData profile = new ISA_FC_RadarData();
-		profile.m_fDetectRange = 40;
-		profile.m_fLookDown = 0.75;
-		profile.m_fGimbal = 60;
-		profile.m_fScanSpeed = 60;
-		profile.m_fClutterSpeed = 71;
-		profile.m_iTracks = 10;
-		profile.m_fTrackMemory = 13;
-		m_Scope = new ISA_FC_Radar(profile);
+		if (fireControl)
+		{
+			m_Scope = fireControl;
+			return;
+		}
+		ISA_FC_RadarData scopeProfile = profile;
+		if (!scopeProfile)
+		{
+			// Default air-search set for an aircraft without a configured radar.
+			scopeProfile = new ISA_FC_RadarData();
+			scopeProfile.m_fDetectRange = 40;
+			scopeProfile.m_fLookDown = 0.7;
+			scopeProfile.m_fGimbal = 60;
+			scopeProfile.m_fScanSpeed = 60;
+			scopeProfile.m_fClutterSpeed = 71;
+			scopeProfile.m_iTracks = 10;
+			scopeProfile.m_fTrackMemory = 13;
+		}
+		m_Scope = new ISA_FC_Radar(scopeProfile);
 		if (!m_ScopeSensor)
 		{
 			m_ScopeSensor = new ISA_FC_Sensor();
@@ -486,7 +495,7 @@ class ISA_FC_DisplayStation
 			if ((pressed & (1 << i)) && m_aDisplays[i].m_bPowered) m_aDisplays[i].Next();
 	}
 
-	void TwinKeys(InputManager input, ISA_FC_Switches keys, ISA_FC_AircraftComponent plane, float dt)
+	void TwinKeys(InputManager input, ISA_FC_Switches keys, ISA_FC_AircraftComponent plane, float dt, ISA_FC_Radar fireControl = null)
 	{
 		input.ActivateContext("ISA_FC_TwinPanelContext");
 		if (input.GetActionTriggered("ISA_FC_DisplayPower")) ToggleDisplays(keys);
@@ -495,7 +504,11 @@ class ISA_FC_DisplayStation
 		if (!m_bBus || !m_bLocalMfd || !Screen(2) || !Screen(2).m_bPowered)
 			m_Scope = null;
 		else if (input.GetActionTriggered("ISA_FC_AirScope"))
-			ToggleScope();
+		{
+			ISA_FC_RadarData profile;
+			if (plane.GetData().m_Combat) profile = plane.GetData().m_Combat.m_Radar;
+			ToggleScope(profile, fireControl);
+		}
 		int arrows;
 		if (input.GetActionValue("ISA_FC_CursorLeft") > 0.5) arrows |= 1;
 		if (input.GetActionValue("ISA_FC_CursorRight") > 0.5) arrows |= 2;
@@ -504,13 +517,15 @@ class ISA_FC_DisplayStation
 		PageKeys(arrows);
 		if (!m_Scope) return;
 
+		if (fireControl) return;
+		if (input.GetActionTriggered("ISA_FC_ScopeUp")) m_Scope.StepScale(1);
+		if (input.GetActionTriggered("ISA_FC_ScopeDown")) m_Scope.StepScale(-1);
+
 		if (input.GetActionTriggered("ISA_FC_RadarMode"))
 		{
 			if (m_Scope.m_eMode == ISA_FC_ERadar.RWS) m_Scope.SetMode(ISA_FC_ERadar.TWS);
 			else m_Scope.SetMode(ISA_FC_ERadar.RWS);
 		}
-		if (input.GetActionTriggered("ISA_FC_ScopeUp")) m_Scope.StepScale(1);
-		if (input.GetActionTriggered("ISA_FC_ScopeDown")) m_Scope.StepScale(-1);
 		if (input.GetActionTriggered("ISA_FC_Azimuth")) m_Scope.CycleAzimuth();
 		if (input.GetActionTriggered("ISA_FC_Bars")) m_Scope.CycleBars();
 		m_Scope.Tilt(input.GetActionValue("ISA_FC_AntennaUp") - input.GetActionValue("ISA_FC_AntennaDown"), dt);

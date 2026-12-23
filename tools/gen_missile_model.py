@@ -1,7 +1,7 @@
-"""Builds the missile models (AIM-9M, AIM-9X, AIM-120C, AGM-65D/E/G/H/K/L, AGM-88C/E/G), the pods, the bombs
+"""Builds the missile models (AIM-7P, AIM-9M, AIM-9X, AIM-54C, AIM-120C, AGM-65D/E/G/H/K/L, AGM-88C/E/G), the pods, the bombs
 (Mk-82/84, GBU-10/12/24/31/38) and the TER-9/A rack in Blender as FBX files.
 
-    blender -b --factory-startup -P tools/gen_missile_model.py [-- <folder for preview pictures> [name ...]]
+    blender -b --factory-startup -P tools/gen_missile_model.py [-- <preview folder or -> [name ...]]
 
 In Blender the nose points along +Y and up is +Z; the origin is the middle of the round. Lengths, diameters and spans
 are published figures; where the fins sit and what they look like is measured by eye, not from drawings. The textures
@@ -14,6 +14,7 @@ import sys
 import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEGMENTS = 32
@@ -175,6 +176,32 @@ def aim120c():
     # tail control fins
     m.fins([(r * 0.96, -h + 0.38), (0.2235, -h + 0.20), (0.2235, -h + 0.06), (r * 0.96, -h + 0.09)], 0.008)
     m.raceway(0.15, -h + 0.45, 270.0, 0.045, 0.012)
+    return m
+
+
+def aim7p():
+    m = Missile("AIM-7P", 3.66, 0.1015)
+    h, r = m.half, m.radius
+    nose = 1.28
+    m.revolve([(-h, r * 0.94), (-h + 0.04, r), (-0.78, r), (0.38, r), (nose, r)])
+    m.revolve([(nose + (h - nose) * i / 12, r * (1 - (i / 12) ** 2) ** 1.25) for i in range(13)])
+    m.aft(0.068)
+    # Broad triangular steering wings and smaller clipped tail fins.
+    m.fins([(r * 0.96, 0.45), (0.51, -0.04), (0.51, -0.20), (r * 0.96, -0.31)], 0.012)
+    m.fins([(r * 0.96, -1.24), (0.31, -1.53), (0.31, -1.71), (r * 0.96, -1.74)], 0.010)
+    return m
+
+
+def aim54c():
+    m = Missile("AIM-54C", 3.96, 0.19)
+    h, r = m.half, m.radius
+    nose = 1.23
+    m.revolve([(-h, r * 0.94), (-h + 0.05, r), (-0.82, r), (0.35, r), (nose, r)])
+    m.revolve([(nose + (h - nose) * i / 12, r * (1 - (i / 12) ** 2) ** 0.9) for i in range(13)])
+    m.aft(0.115)
+    # Long swept wings and a separate set of broad tail controls.
+    m.fins([(r * 0.96, 0.78), (0.46, -0.43), (0.46, -0.72), (r * 0.96, -0.83)], 0.016)
+    m.fins([(r * 0.96, -1.25), (0.46, -1.51), (0.46, -1.82), (r * 0.96, -1.90)], 0.014)
     return m
 
 
@@ -413,34 +440,79 @@ def aaq33():
     centre = sum(inside, Vector()) / 4
     prism(m, [q.lerp(centre, 0.2) for q in inside], [q.lerp(centre, 0.2) + Vector((0, 0.004, 0)) for q in inside], "dark")
 
-    # the adapter: as wide as the pod, its front end running out thin over the head
-    def section(y, z0, z1, w0, w1):
-        return [(-w0, y, z0), (w0, y, z0), (w1, y, z1), (-w1, y, z1)]
-
-    sections = [section(-h + 0.38, 0.150, 0.275, 0.045, 0.120), section(-h + 0.56, 0.125, 0.275, 0.075, 0.155),
-                section(h - 0.62, 0.125, 0.275, 0.075, 0.155), section(h - 0.40, 0.165, 0.262, 0.060, 0.135),
-                section(h - 0.12, 0.222, 0.236, 0.015, 0.075)]
-    m.plain(list(reversed(sections[0])), "paint")
-    for one, two in zip(sections, sections[1:]):
-        for i in range(4):
-            j = (i + 1) % 4
-            m.plain([one[i], one[j], two[j], two[i]], "paint")
-    m.plain(sections[-1], "paint")
-
-    # panels, vent strips and screws on its top
-    def box(x0, x1, y0, y1, name, high):
-        corners = [(x0, y0, 0.272), (x1, y0, 0.272), (x1, y1, 0.272), (x0, y1, 0.272)]
-        prism(m, corners, [(x, y, 0.275 + high) for x, y, _ in corners], name)
-
-    for y0, y1 in ((-0.56, -0.28), (-0.12, 0.26), (0.38, 0.56)):
-        box(-0.085, 0.085, y0, y1, "paint", 0.006)
-    for y in (-0.60, 0.30):
-        for k in range(8):
-            box(-0.075 + k * 0.019, -0.065 + k * 0.019, y, y + 0.05, "metal", 0.004)
-    for k in range(26):
-        for x in (-0.130, 0.122):
-            box(x, x + 0.008, -0.62 + k * 0.05, -0.612 + k * 0.05, "dark", 0.002)
     return m
+
+
+def fit_aaq33_adapter(m):
+    """Use the exported F-16C intake skin as the adapter's contact surface."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import f16_data as f16
+
+    x, up, forward = (round(v, 3) for v in f16.EXT_EMPTIES["5R"])
+    origin = Vector((x, forward, up - f16.PYLON_DEPTH["5R"]))
+    assets = os.path.join(f16.FOLDER, "F16C.fbx")
+    airframe = os.path.join(os.path.dirname(MOD), "F-16C", assets)
+    if not os.path.isfile(airframe):
+        airframe = os.path.join(os.path.dirname(MOD), "ISA F-16C", assets)
+    bpy.ops.import_scene.fbx(filepath=airframe, use_anim=False)
+    body = bpy.data.objects["Body"]
+    points = [body.matrix_world @ v.co - origin for v in body.data.vertices]
+    body.data.calc_loop_triangles()
+    triangles = [tuple(t.vertices) for t in body.data.loop_triangles]
+    skin = BVHTree.FromPolygons(points, triangles, all_triangles=True)
+
+    # The longer end follows the intake. The shorter, level foot sits on the pod tube.
+    left, right = -0.105, 0.110
+    rear, front = -0.780, 0.570
+    bounds = ((left, right), (rear, front))
+    roof = bmesh.new()
+    vertices = [roof.verts.new(point) for point in points]
+    for triangle in triangles:
+        corners = [vertices[i] for i in triangle]
+        if roof.faces.get(corners) is None:
+            roof.faces.new(corners)
+    for axis, limits in enumerate(bounds):
+        for value, direction in zip(limits, (-1, 1)):
+            plane, normal = Vector(), Vector()
+            plane[axis], normal[axis] = value, direction
+            bmesh.ops.bisect_plane(roof, geom=[*roof.verts, *roof.edges, *roof.faces], dist=1e-6,
+                                   plane_co=plane, plane_no=normal, clear_outer=True)
+
+    # Keep the skin seen from below, excluding the inner duct and airframe surfaces above it.
+    up_vector = Vector((0, 0, 1))
+    other_faces = []
+    for face in roof.faces:
+        center = face.calc_center_median()
+        hit = skin.ray_cast((center.x, center.y, -0.5), up_vector)[0]
+        if hit is None or abs(hit.z - center.z) > 0.00002:
+            other_faces.append(face)
+    bmesh.ops.delete(roof, geom=other_faces, context="FACES")
+
+    def foot(p):
+        u = (p.x - left) / (right - left)
+        v = (p.y - rear) / (front - rear)
+        return (-0.065 + 0.130 * u, -0.630 + 1.020 * v, 0.128)
+
+    def on_footprint_edge(edge):
+        return any(all(abs(v.co[axis] - value) < 0.00002 for v in edge.verts)
+                   for axis, limits in enumerate(bounds) for value in limits)
+
+    rim = [edge for edge in roof.edges if edge.is_boundary]
+    if not rim or not all(on_footprint_edge(edge) for edge in rim):
+        roof.free()
+        raise RuntimeError("The F-16C intake skin does not cover the AAQ-33 adapter footprint")
+
+    for face in roof.faces:
+        # Recess the hidden cap slightly between its edges to avoid coplanar faces.
+        center = face.calc_center_median() - 0.001 * up_vector
+        for loop in face.loops:
+            m.plain([loop.link_loop_next.vert.co, loop.vert.co, center], "paint")
+    for edge in rim:
+        loop, = edge.link_loops
+        a, b = loop.vert.co, loop.link_loop_next.vert.co
+        m.plain([a, b, foot(b), foot(a)], "paint", True)
+        m.plain([foot(a), foot(b), (0, -0.12, 0.128)], "paint")
+    roof.free()
 
 
 def asq213():
@@ -677,7 +749,7 @@ def lau88():
     # the lugs into the pylon
     for y in (-0.178, 0.178):
         low = [(-0.012, y - 0.03, 0.10), (0.012, y - 0.03, 0.10), (0.012, y + 0.03, 0.10), (-0.012, y + 0.03, 0.10)]
-        prism(m, low, [(a, b, 0.145) for a, b, _ in low], "metal")
+        prism(m, low, [(a, b, 0.134) for a, b, _ in low], "metal")
     # the rail underneath on its keel
     beam(0, -0.195, 0.040, 0.300, 1.10, "paint")
     beam(0, -0.345, 0.115, 0.050, 1.65, "metal")
@@ -700,8 +772,134 @@ def bombs():
             gbu24(False), gbu24(True), ter9a(), lau88()]
 
 
+def missile_rack(name, length, width, profile, contact):
+    """Fit the crown to the measured heights from aft to fore, above the straight launch shoe."""
+    m = Missile(name, length, width / 2)
+    h, w = m.half, m.radius
+    sections = []
+    for i, z in enumerate(profile):
+        y = -h + length * i / (len(profile) - 1)
+        scale = 0.45 if i in (0, len(profile) - 1) else 1
+        sections.append([(-w * 0.70, y * 0.85, contact + 0.04), (w * 0.70, y * 0.85, contact + 0.04),
+                         (w * scale, y, z), (-w * scale, y, z)])
+    m.plain(sections[0][::-1], "paint")
+    for back, front in zip(sections, sections[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            m.plain([back[i], back[j], front[j], front[i]], "paint")
+    m.plain(sections[-1], "paint")
+    foot = [(-w * 0.47, -h * 0.75, contact), (w * 0.47, -h * 0.75, contact),
+            (w * 0.47, h * 0.75, contact), (-w * 0.47, h * 0.75, contact)]
+    prism(m, foot, [(x, y, z + 0.05) for x, y, z in foot], "dark")
+    return m
+
+
+def f15_external_store(name):
+    if name == "F15-Tank600":
+        m = Missile(name, 6.45, .385)
+        profile = [(-3.225, 0), (-3.05, .065), (-2.6, .18), (-1.8, .31),
+                   (-.7, .385), (1.15, .385), (1.9, .33), (2.55, .22), (3.05, .09), (3.225, 0)]
+        height = .13 - m.radius
+    else:
+        m = Missile(name, 1.99, .158)
+        profile = [(-.995, 0), (-.995, .10), (-.86, .141), (-.64, .158),
+                   (.62, .158), (.79, .151), (.95, .115), (.995, .078)]
+        height = -.058
+    m.revolve(profile, "paint")
+    if name == "F15-AAQ13":
+        m.revolve([(.995, .078), (.995, 0)], "dark")
+        pad = [(-.06, -.34, .151), (.06, -.34, .151), (.06, .37, .151), (-.06, .37, .151)]
+        prism(m, pad, [(x, y, .13 - height) for x, y, _ in pad], "paint")
+    m.faces = [([(x, y, z + height) for x, y, z in points], uv, smooth) for points, uv, smooth in m.faces]
+    return m
+
+
+def fitted_mounts(selected):
+    # Source FBX and the generated station config use the same coordinate frame as the mount audit.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from check_missile_mounts import CORE, DOWN, entries, mesh, read, station_frame, vector
+    from gen_configs import F15_CFT_MID_AHEAD
+
+    specs = {
+        "F14-WingRail": (.58, .055), "F14-GloveRack": (1.05, .085),
+        "F14-BellyRack": (1.38, .075), "F14-AftRack": (1.38, .075),
+        "F15-WingRail": (.76, .085), "F15-WingPylon": (1.42, .16),
+        "F15-MissileRack": (.78, .105), "F15-CentrePylon": (1.48, .16),
+        "F15-CftForwardRack": (.92, .075), "F15-CftAftRack": (.92, .075),
+        "F15-CftMiddleRack": (.92, .075), "F15-NavPylon": (.61, .09),
+        "F15-TgpPylon": (.39, .09),
+    }
+    if selected and selected.isdisjoint(specs):
+        return
+    for prefix, addon, conf, body in (("F14-", "F-14B", "ISA_F14B", "F14A/F14A"),
+                                      ("F15-", "F-15E", "ISA_F15E", "F15E/F15E")):
+        root = CORE.parent / addon
+        if not (root / "Configs/Aircraft" / f"{conf}.conf").is_file():
+            continue
+        stations = entries(read(root / "Configs/Aircraft" / f"{conf}.conf"), "ISA_FC_StationData")
+        for name, (length, width) in specs.items():
+            if not name.startswith(prefix) or selected and name not in selected:
+                continue
+            match = "F15-CftAftRack" if name == "F15-CftMiddleRack" else name
+            matches = [spot for spot in stations
+                       if any(f"/{match}/" in spot.get(key, "") for key in ("m_sRail", "m_sPylon"))]
+            if not matches:
+                raise ValueError(f"No station for {name}")
+            mid = name == "F15-CftMiddleRack"
+            frames = []
+            for spot in matches:
+                pos = vector(spot, "m_vPosition")
+                frame = station_frame(spot, pos)
+                if mid:
+                    pos += frame @ Vector((0, -.13, F15_CFT_MID_AHEAD))
+                frames.append((pos, frame))
+            airframe = mesh(root / "Assets/Vehicles/Planes" / f"{body}.fbx")
+            steps = math.ceil(length / .025)
+            offsets = [length * (i / steps - .5) for i in range(steps + 1)]
+
+            def crown(x, z):
+                heights = []
+                for pos, frame in frames:
+                    up = frame @ -DOWN
+                    hit = airframe.tree.ray_cast(pos + frame @ Vector((x, -1, z)), up, 3)[0]
+                    if hit is None:
+                        raise ValueError(f"{name}: rack crown misses the airframe at {x:g}, {z:g}")
+                    heights.append((hit - pos).dot(up))
+                return sum(heights) / len(heights)
+
+            if name != "F15-TgpPylon":
+                rack = missile_rack(name, length, width, [crown(0, z) for z in offsets], .13 if mid else 0)
+            else:
+                # The existing Sniper FBX carries its own F-16 adapter. The Eagle
+                # saddle meets that adapter without moving or editing the pod.
+                pod = mesh(CORE / "Assets/Weapons/Ammo/AAQ-33/AAQ-33.fbx")
+                rack = Missile(name, length, width / 2)
+                drop = float(matches[0]["m_fDrop"])
+                cross = [-width / 2, -.0225, -.005, 0, .005, .0225, width / 2]
+                top = [[(x, z, crown(x, z)) for x in cross] for z in offsets]
+                bottom = [[(x, z, pod.tree.ray_cast(Vector((x, 1, z)), DOWN, 2)[0].y - drop)
+                           for x in cross] for z in offsets]
+                for surface in (top, bottom):
+                    for rear, front in zip(surface, surface[1:]):
+                        for i in range(len(cross) - 1):
+                            rack.plain([rear[i], rear[i + 1], front[i + 1], front[i]], "paint")
+                for t0, t1, b0, b1 in zip(top, top[1:], bottom, bottom[1:]):
+                    for i in (0, -1):
+                        rack.plain([t0[i], t1[i], b1[i], b0[i]], "paint")
+                for i in (0, -1):
+                    for j in range(len(cross) - 1):
+                        rack.plain([top[i][j], top[i][j + 1], bottom[i][j + 1], bottom[i][j]], "paint")
+            if mid:
+                rack.faces = [([(x, y + F15_CFT_MID_AHEAD, z) for x, y, z in points], uv, smooth)
+                              for points, uv, smooth in rack.faces]
+            yield rack
+
+
 def build(missile, preview):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if missile.name == "AAQ-33":
+        fit_aaq33_adapter(missile)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
     mesh = bpy.data.meshes.new("Body")
     bm = bmesh.new()
     layer = bm.loops.layers.uv.new("UVMap")
@@ -800,11 +998,14 @@ def picture(missile, material, folder, out, where=Vector((3.0, 1.2, 1.4)), suffi
 
 def main():
     rest = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    preview = rest[0] if rest else None
-    missiles = [aim9m(), aim9x(), aim120c()] + [agm65(v) for v in "DEGHKL"] + [agm88(v) for v in "CEG"] + [aaq33(), asq213()] + bombs()
+    preview = rest[0] if rest and rest[0] != "-" else None
+    selected = set(rest[1:])
+    missiles = [aim9m(), aim9x(), aim120c(), aim7p(), aim54c()] + [agm65(v) for v in "DEGHKL"] + [agm88(v) for v in "CEG"] + [aaq33(), asq213()] + bombs()
+    missiles.extend(f15_external_store(name) for name in ("F15-AAQ13", "F15-Tank600"))
+    missiles.extend(fitted_mounts(selected))
     for missile in missiles:
         # names after the preview folder: only those
-        if len(rest) < 2 or missile.name in rest[1:]:
+        if not selected or missile.name in selected:
             build(missile, preview)
 
 

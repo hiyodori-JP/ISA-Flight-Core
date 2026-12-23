@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6D30}Assets/Weapons/Ammo/LAU-88/LAU-88.xob"
+ Name "{6C2F1A7E9B4D6D30}ISA Flight Core/Assets/Weapons/Ammo/LAU-88/LAU-88.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4D6D31}" {
      SourceMaterial "ISA_FC_LAU88"
-     AssignedMaterial "{6C2F1A7E9B4D6D20}Assets/Weapons/Ammo/LAU-88/Data/ISA_FC_LAU88.emat"
+     AssignedMaterial "{6C2F1A7E9B4D6D20}ISA Flight Core/Assets/Weapons/Ammo/LAU-88/Data/ISA_FC_LAU88.emat"
     }
    }
    MeshParams {

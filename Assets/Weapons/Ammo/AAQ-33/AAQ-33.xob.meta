@@ -1,15 +1,15 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DAC30}Assets/Weapons/Ammo/AAQ-33/AAQ-33.xob"
+ Name "{6C2F1A7E9B4DAC30}ISA Flight Core/Assets/Weapons/Ammo/AAQ-33/AAQ-33.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4DAC31}" {
      SourceMaterial "ISA_FC_AAQ33"
-     AssignedMaterial "{6C2F1A7E9B4DAC20}Assets/Weapons/Ammo/AAQ-33/Data/ISA_FC_AAQ33.emat"
+     AssignedMaterial "{6C2F1A7E9B4DAC20}ISA Flight Core/Assets/Weapons/Ammo/AAQ-33/Data/ISA_FC_AAQ33.emat"
     }
     MaterialAssignClass "{6C2F1A7E9B4DAC39}" {
      SourceMaterial "ISA_FC_AAQ33Glass"
-     AssignedMaterial "{6C2F1A7E9B4DAC23}Assets/Weapons/Ammo/AAQ-33/Data/ISA_FC_AAQ33Glass.emat"
+     AssignedMaterial "{6C2F1A7E9B4DAC23}ISA Flight Core/Assets/Weapons/Ammo/AAQ-33/Data/ISA_FC_AAQ33Glass.emat"
     }
    }
    MeshParams {

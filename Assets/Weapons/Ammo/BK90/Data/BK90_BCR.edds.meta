@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{5A39C0DE00005001}Assets/Weapons/Ammo/BK90/Data/BK90_BCR.edds"
+ Name "{5A39C0DE00005001}ISA Flight Core/Assets/Weapons/Ammo/BK90/Data/BK90_BCR.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

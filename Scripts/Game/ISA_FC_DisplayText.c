@@ -6,6 +6,17 @@ class ISA_FC_DisplayText
 	protected ref array<ref LineDrawCommand> m_aPens = {};
 	protected int m_iUsed;
 
+	static string ApproachClearanceKey(ISA_FC_ApproachClearance clearance)
+	{
+		switch (clearance)
+		{
+			case ISA_FC_ApproachClearance.CLEARED: return "#ISA_FC_UI_ICLS_CLEARED";
+			case ISA_FC_ApproachClearance.HOLD: return "#ISA_FC_UI_ICLS_HOLD";
+			case ISA_FC_ApproachClearance.WAVE_OFF: return "#ISA_FC_UI_ICLS_WAVE_OFF";
+		}
+		return "#ISA_FC_UI_ICLS_NONE";
+	}
+
 	protected static void Define(string letter, string paths)
 	{
 		array<ref array<float>> glyph = {};
