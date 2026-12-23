@@ -13,6 +13,7 @@ class ISA_FC_Shot
 	vector m_vVelocity;
 	float m_fTime;
 	float m_fDelay;                    // gun round: waiting for its turn at the muzzle
+	int m_iRound;                      // gun round: its number in the magazine of its own aircraft, counting down
 	RplId m_Target = RplId.Invalid();
 	vector m_vAim;                     // where the target is thought to be
 	vector m_vAimVelocity;
@@ -904,19 +905,24 @@ class ISA_FC_Ordnance
 		if (shot.m_bAuthority)
 		{
 			if (shot.m_Ammo)
-				Strike(shot, struck, point);
+				Strike(world, shot, struck, point);
 			else
 				Explode(world, shot, point);
 		}
 		Finish(shot);
 	}
 
-	//! One gun round into something
-	protected static void Strike(ISA_FC_Shot shot, IEntity struck, vector point)
+	//! One gun round into something, or into the ground. An explosive round also bursts there.
+	protected static void Strike(BaseWorld world, ISA_FC_Shot shot, IEntity struck, vector point)
 	{
-		if (!struck)
+		if (struck)
+			Hurt(shot, struck, point, shot.m_Ammo.m_fDamage, EDamageType.KINETIC);
+		ISA_FC_AmmoData ammo = shot.m_Ammo;
+		if (ammo.m_sWarhead.IsEmpty())
 			return;
-		Hurt(shot, struck, point, shot.m_Ammo.m_fDamage, EDamageType.KINETIC);
+		int every = Math.Max(1, ammo.m_iWarheadEvery);
+		if (shot.m_iRound % every == 0)
+			SetOff(world, ammo.m_sWarhead, point, shot.m_vVelocity);
 	}
 
 	protected static void Hurt(ISA_FC_Shot shot, IEntity struck, vector point, float damage, EDamageType kind)

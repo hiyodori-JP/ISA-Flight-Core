@@ -158,6 +158,10 @@ class ISA_FC_AmmoData
 	float m_fDrag;
 	[Attribute("12", desc: "Damage of one hit")]
 	float m_fDamage;
+	[Attribute(desc: "Explosive round: a warhead prefab of the game with a trigger, set off where the round strikes, the ground too. Empty: solid shot", uiwidget: UIWidgets.ResourceNamePicker, params: "et")]
+	ResourceName m_sWarhead;
+	[Attribute("1", desc: "Only every this many rounds of the aircraft's gun sets off the warhead, to spare the server in long bursts")]
+	int m_iWarheadEvery;
 }
 
 [BaseContainerProps(configRoot: true)]

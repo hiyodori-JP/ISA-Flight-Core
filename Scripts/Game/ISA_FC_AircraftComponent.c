@@ -1907,6 +1907,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			ISA_FC_Shot shot = new ISA_FC_Shot();
 			shot.m_iSerial = ISA_FC_Ordnance.NextSerial();
 			shot.m_Ammo = ammo;
+			shot.m_iRound = left + count - i;
 			shot.m_bAuthority = IsServer();
 			shot.m_Shooter = GetOwner();
 			shot.m_Pilot = GetPilot();
