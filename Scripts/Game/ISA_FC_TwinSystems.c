@@ -46,8 +46,15 @@ class ISA_FC_TwinSystems
 		return m_fApu > 0;
 	}
 
-	//! The cockpit's throttle stop worked. Over it to IDLE; back from IDLE with the levers at idle to CUTOFF,
-	//! which breaks a start off or shuts the engines down
+	//! Is this side running with its own lever forward of idle
+	protected bool Pushed(ISA_FC_State side, float throttle, bool right)
+	{
+		return side.m_eEngine == ISA_FC_EEngineState.RUNNING && Throttle(throttle, right) >= 0.05;
+	}
+
+	//! The cockpit's throttle stop worked, one for both levers. Over it to IDLE; back from IDLE to CUTOFF, which breaks a
+	//! start off or shuts the engines down, only with the lever of every running engine at idle
+	//! \param throttle the mean of the two levers
 	void Detent(ISA_FC_State state, float throttle)
 	{
 		// a running engine has its lever at IDLE however it was started
@@ -58,7 +65,7 @@ class ISA_FC_TwinSystems
 			Combine(state);
 			return;
 		}
-		if (running && throttle >= 0.05)
+		if (Pushed(m_Left, throttle, false) || Pushed(m_Right, throttle, true))
 			return;
 		m_bIdle = false;
 		m_bStartRight = false;
@@ -194,6 +201,9 @@ class ISA_FC_TwinSystems
 
 	void Worked(ISA_FC_State state, string id, int value)
 	{
+		// without the APU's air the crank does nothing at all, not even to a pending automatic step
+		if (id == "FC_CRANK" && m_bApuFitted && !ApuReady())
+			return;
 		// An explicit side command overrides any pending automatic step.
 		if (id == "FC_ENGINE_L" || id == "FC_ENGINE_R" || (id == "FC_CRANK" && value != 1))
 		{
@@ -204,8 +214,6 @@ class ISA_FC_TwinSystems
 		switch (id)
 		{
 			case "FC_CRANK":
-				if (m_bApuFitted && !ApuReady())
-					break;
 				if (value == 0) SetRun(state, m_Left, FEED_L, true);
 				if (value == 2) SetRun(state, m_Right, FEED_R, true);
 				break;
@@ -364,6 +372,17 @@ class ISA_FC_TwinSystems
 			| (m_Left.m_eEngine << 17) | (m_Right.m_eEngine << 19) | (ready << 21) | (autopilot << 22) | ((split & 255) << 23);
 	}
 
+	//! What a start stands at, for the next pilot and those who join: the throttle stop in bit 0, the APU's switch in
+	//! bit 1, its speed in bits 2..9 and the seconds both engines have run with it in bits 10 and up
+	int Starting()
+	{
+		int idle = m_bIdle;
+		int apu = m_bApuOn;
+		int speed = Math.Floor(Math.Clamp(m_fApu, 0, 1) * 255);
+		int both = Math.Floor(Math.Clamp(m_fBothRunning, 0, APU_LINGER));
+		return idle | (apu << 1) | (speed << 2) | (both << 10);
+	}
+
 	vector Channel(ISA_FC_State side)
 	{
 		return Vector(side.m_fRpm, side.m_fAfterburner, side.m_fStartTimer);
@@ -389,8 +408,13 @@ class ISA_FC_TwinSystems
 		side.m_fFuelRate = flow;
 	}
 
-	bool Read(int settings, vector left, vector right, vector meters)
+	//! \param starting from Starting()
+	bool Read(int settings, vector left, vector right, vector meters, int starting = 0)
 	{
+		int speed = (starting >> 2) & 255;
+		int both = starting >> 10;
+		if (starting < 0 || both > APU_LINGER)
+			return false;
 		int power = (settings >> 7) & 3;
 		int limitL = (settings >> 9) & 15;
 		int limitR = (settings >> 13) & 15;
@@ -403,6 +427,10 @@ class ISA_FC_TwinSystems
 		if (!ValidChannel(left) || !ValidChannel(right) || !(meters[0] >= -5000 && meters[0] <= 300000
 			&& meters[1] >= 0 && meters[1] <= 1000 && meters[2] >= 0 && meters[2] <= 1000))
 			return false;
+		m_bIdle = (starting & 1) != 0;
+		m_bApuOn = (starting & 2) != 0;
+		m_fApu = speed / 255.0;
+		m_fBothRunning = both;
 		m_bStartRight = false;
 		m_bStopLeft = false;
 		m_bManualSweep = (settings & MANUAL_SWEEP) != 0;

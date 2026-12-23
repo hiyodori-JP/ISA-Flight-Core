@@ -2,13 +2,13 @@
 modded class SCR_PlayerController
 {
 	//------------------------------------------------------------------------------------------------
-	void ISA_FC_SendTwin(RplId aircraft, int settings, vector left, vector right, vector meters)
+	void ISA_FC_SendTwin(RplId aircraft, int settings, vector left, vector right, vector meters, int starting)
 	{
-		Rpc(ISA_FC_RpcAsk_Twin, aircraft, settings, left, right, meters);
+		Rpc(ISA_FC_RpcAsk_Twin, aircraft, settings, left, right, meters, starting);
 	}
 
 	[RplRpc(RplChannel.Unreliable, RplRcver.Server)]
-	protected void ISA_FC_RpcAsk_Twin(RplId aircraft, int settings, vector left, vector right, vector meters)
+	protected void ISA_FC_RpcAsk_Twin(RplId aircraft, int settings, vector left, vector right, vector meters, int starting)
 	{
 		if (!GetControlledEntity())
 			return;
@@ -17,7 +17,7 @@ modded class SCR_PlayerController
 			return;
 		ISA_FC_TwinSystemsComponent twin = ISA_FC_TwinSystemsComponent.Cast(plane.GetOwner().FindComponent(ISA_FC_TwinSystemsComponent));
 		if (twin)
-			twin.ReceiveFromPilot(settings, left, right, meters);
+			twin.ReceiveFromPilot(settings, left, right, meters, starting);
 	}
 
 	void ISA_FC_SendState(RplId aircraft, vector position, vector velocity, vector forward, vector up, vector rates, vector engine, array<int> frame)
