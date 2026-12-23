@@ -471,7 +471,7 @@ class ISA_FC_SwitchData
 	ref array<float> m_aSlides;
 	[Attribute("0", desc: "The click area goes with the turns and slides of its own model. m_vPosition is then its place at m_iStart")]
 	bool m_bAreaFollows;
-	[Attribute("", desc: "Optional attachment name from the moving airframe parts. The click area goes with that part, and m_vPosition is relative to it. For switches without a model of their own")]
+	[Attribute("", desc: "Optional attachment name from the moving airframe parts. The click area goes with that part, and m_vPosition is relative to it; without that part it cannot be clicked. For switches without a model of their own")]
 	string m_sAttachment;
 }
 

@@ -219,7 +219,7 @@ class ISA_FC_Switches
 	protected bool OnScreen(ISA_FC_SwitchData data, out float x, out float y, out float size)
 	{
 		// no radius: worked by keys only, not with the pointer (the throttle's cutoff stop)
-		if (data.m_bStaticOnly || data.m_fRadius <= 0)
+		if (data.m_bStaticOnly || data.m_fRadius <= 0 || !Placed(data))
 			return false;
 		CameraBase camera = GetGame().GetCameraManager().CurrentCamera();
 		vector view[4];
@@ -330,6 +330,14 @@ class ISA_FC_Switches
 		m_iRightLevel = right;
 	}
 
+	//! False for a switch on a part of the airframe that is not there: its place is told from that part and means nothing
+	//! without it
+	protected bool Placed(ISA_FC_SwitchData data)
+	{
+		vector point;
+		return data.m_sAttachment.IsEmpty() || m_Plane.GetAirframeAttachmentWorld(data.m_sAttachment, data.m_vPosition, point);
+	}
+
 	//! How far its own model is turned [deg] and slid [m] in a state
 	protected void Travel(ISA_FC_SwitchData data, int state, out float turn, out float slide)
 	{
@@ -350,8 +358,10 @@ class ISA_FC_Switches
 			if (m_Plane.GetAirframeAttachmentWorld(data.m_sAttachment, data.m_vPosition, point))
 				return m_Plane.GetOwner().CoordToLocal(point);
 		}
-		// buttons and rockers come back by themselves: their area stays
-		if (data.m_bAreaFollows && data.m_iKind != ISA_FC_ESwitch.BUTTON && !data.m_bRocker)
+		// buttons and rockers come back by themselves: their area stays. The limiter levers slide with the throttle as well
+		// as with their own setting, and are followed below
+		bool limiter = data.m_sId == "FC_LIMIT_L" || data.m_sId == "FC_LIMIT_R";
+		if (data.m_bAreaFollows && !limiter && data.m_iKind != ISA_FC_ESwitch.BUTTON && !data.m_bRocker)
 		{
 			float turnNow, slideNow, turnAtStart, slideAtStart;
 			Travel(data, State(data.m_sId, data.m_iStart), turnNow, slideNow);
@@ -362,7 +372,7 @@ class ISA_FC_Switches
 				+ about * (slideNow - slideAtStart);
 		}
 		// Follow long levers after they move, including when operated by a keyboard binding.
-		if ((data.m_sId == "FC_LIMIT_L" || data.m_sId == "FC_LIMIT_R" || data.m_sId.IndexOf("FC_THROTTLE_") == 0) && data.m_aSlides && !data.m_aSlides.IsEmpty())
+		if ((limiter || data.m_sId.IndexOf("FC_THROTTLE_") == 0) && data.m_aSlides && !data.m_aSlides.IsEmpty())
 			return data.m_vPosition + data.m_vAxis.Normalized() * Slide(data, State(data.m_sId, data.m_iStart));
 		if (data.m_fDetentAngle != 0 && (data.m_iKind != ISA_FC_ESwitch.KNOB || data.m_sId.IndexOf("FC_THROTTLE_") == 0))
 		{
