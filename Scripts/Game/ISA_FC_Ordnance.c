@@ -13,6 +13,7 @@ class ISA_FC_Shot
 	vector m_vVelocity;
 	float m_fTime;
 	float m_fDelay;                    // gun round: waiting for its turn at the muzzle
+	int m_iRound;                      // gun round: its number in the magazine of its own aircraft, counting down
 	RplId m_Target = RplId.Invalid();
 	vector m_vAim;                     // where the target is thought to be
 	vector m_vAimVelocity;
@@ -879,7 +880,7 @@ class ISA_FC_Ordnance
 		if (ammo.m_sWarhead.IsEmpty())
 			return;
 		int every = Math.Max(1, ammo.m_iWarheadEvery);
-		if (shot.m_iSerial % every == 0)
+		if (shot.m_iRound % every == 0)
 			SetOff(world, ammo.m_sWarhead, point, shot.m_vVelocity);
 	}
 
@@ -910,6 +911,40 @@ class ISA_FC_Ordnance
 		SCR_DamageContext context = new SCR_DamageContext(kind, damage, place, manager.GetOwner(), zone,
 			Instigator.CreateInstigator(dealer), null, -1, -1);
 		manager.HandleDamage(context);
+	}
+
+	//! A prefab of the game with a trigger, set off where the shot ends, facing the way it flew. \return false if it
+	//! cannot be, so that the charges stand in
+	protected static bool SetOff(BaseWorld world, ResourceName prefab, vector point, vector velocity)
+	{
+		Resource resource = Resource.Load(prefab);
+		if (!resource || !resource.IsValid())
+			return false;
+		EntitySpawnParams params = new EntitySpawnParams();
+		params.TransformMode = ETransformMode.WORLD;
+		vector ahead = velocity.Normalized();
+		if (ahead.LengthSq() < 0.5)
+			ahead = -vector.Up;
+		vector upward = vector.Up;
+		if (Math.AbsFloat(ahead[1]) > 0.99)
+			upward = vector.Forward;
+		vector mat[4];
+		Math3D.DirectionAndUpMatrix(ahead, upward, mat);
+		// just short of where it struck, so that it bursts on this side of the surface
+		mat[3] = point - ahead * 0.2;
+		params.Transform = mat;
+		IEntity warhead = GetGame().SpawnEntityPrefab(resource, world, params);
+		if (!warhead)
+			return false;
+		BaseTriggerComponent trigger = BaseTriggerComponent.Cast(warhead.FindComponent(BaseTriggerComponent));
+		if (!trigger)
+		{
+			SCR_EntityHelper.DeleteEntityAndChildren(warhead);
+			return false;
+		}
+		trigger.SetLive();
+		trigger.OnUserTrigger(warhead);
+		return true;
 	}
 
 	protected static void Explode(BaseWorld world, ISA_FC_Shot shot, vector point)
