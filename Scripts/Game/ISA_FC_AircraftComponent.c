@@ -920,11 +920,11 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			Relocate(owner);
 
 		// parked, cold and nobody aboard: nothing to compute
-		// a canopy still on its way is not at rest: it would stop half open, or never start to move
+		// a canopy still on its way is not at rest: it would stop half open, or never start to move. A wreck's stays put
 		float canopy = 0;
 		if (m_Inputs.m_bCanopy)
 			canopy = 1;
-		bool canopyMoving = Math.AbsFloat(m_State.m_fCanopy - canopy) > 0.001;
+		bool canopyMoving = !m_State.m_bCrashed && Math.AbsFloat(m_State.m_fCanopy - canopy) > 0.001;
 		if (!pilot && !canopyMoving && m_State.m_eEngine == ISA_FC_EEngineState.OFF && m_State.m_bOnGround && m_State.m_vVelocity.LengthSq() < 0.01)
 			m_fStill += timeSlice;
 		else
