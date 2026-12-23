@@ -548,6 +548,13 @@ class ISA_FC_Mfd
 					break;
 				case "SWEEP": InstrumentSweep(face, state, data.m_Aero); break;
 				case "CLOCK": InstrumentClock(); break;
+				case "RWR":
+					// the threat warning scope, lit with the panel
+					Rect(0, 0, 256, 256, BACK);
+					if (on)
+						Scope(state, 0, 0, 256);
+					break;
+				case "COMPASS": InstrumentCompassCard(state); break;
 				case "TWIN_RPM":
 					InstrumentTwinRpm(face, state);
 					break;
@@ -1305,6 +1312,35 @@ class ISA_FC_Mfd
 			Rect(42, 69, 61, 27, BACK);
 			Label(72, 82, "OFF", AMBER, 21);
 		}
+	}
+
+	//! The standby magnetic compass: its card turning behind the window and the lubber line, sixty degrees seen
+	protected void InstrumentCompassCard(ISA_FC_State state)
+	{
+		Rect(0, 0, 256, 256, 0xFF0C0D0E);
+		float heading = ISA_FC_Math.Heading(state.m_vForward);
+		float perDegree = 256.0 / 60.0;
+		int first = Math.Ceil((heading - 30) / 5) * 5;
+		for (int d = first; d <= heading + 30; d += 5)
+		{
+			float x = 128 + (d - heading) * perDegree;
+			int mark = d % 360;
+			if (mark < 0)
+				mark += 360;
+			if (mark % 10 == 0)
+				Line(x, 176, x, 228, WHITE, 5);
+			else
+				Line(x, 196, x, 228, WHITE, 3);
+			if (mark % 30 != 0 || x < 24 || x > 232)
+				continue;
+			string text = (mark / 10).ToString();
+			if (mark == 0) text = "N";
+			else if (mark == 90) text = "E";
+			else if (mark == 180) text = "S";
+			else if (mark == 270) text = "W";
+			Label(x, 112, text, WHITE, 70);
+		}
+		Line(128, 20, 128, 236, AMBER, 4);
 	}
 
 	protected void InstrumentClock()

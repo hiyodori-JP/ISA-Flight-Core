@@ -140,7 +140,7 @@
 
 機体の `m_Cockpit` に `m_aInstruments` で標準ページを指定すると、Core が飛行状態を描画する。種類・画面内の位置（共通 1024×1024 描画面のセル）・目盛りを機体側で設定する。省略・空の場合は従来の画面構成を使うため、既存機は設定追加なしで従来表示のまま使える。
 
-標準ページ: `FLIGHT`（姿勢・方位・指示対気速度・高度・脚／フラップ位置）、`NAVIGATION`（方位・対地速度・燃料・回転数、可変翼機は後退量も）、`HEADING`、`ALTIMETER`（1回転 1,000 ft）、`VSI`（昇降率、片側上限 1,000–10,000 ft/min を 1,000 刻み）、`AOA_TAPE`、`TURN_SLIP`、`STANDBY`（予備姿勢計。電源断とケージで水平固定し OFF 表示）、`SWEEP`（可変翼の指令角と現在角）、`CLOCK`、`AIRSPEED`／`AOA`／`RPM`／`FUEL`／`FUEL_FLOW`／`LOAD` の各ゲージ、双発用 `TWIN_RPM`／`TWIN_ENGINE`／`HYDRAULICS`／`HYDRAULIC_GROUP`／`CABIN_ALTITUDE`。
+標準ページ: `FLIGHT`（姿勢・方位・指示対気速度・高度・脚／フラップ位置）、`NAVIGATION`（方位・対地速度・燃料・回転数、可変翼機は後退量も）、`HEADING`、`ALTIMETER`（1回転 1,000 ft）、`VSI`（昇降率、片側上限 1,000–10,000 ft/min を 1,000 刻み）、`AOA_TAPE`、`TURN_SLIP`、`STANDBY`（予備姿勢計。電源断とケージで水平固定し OFF 表示）、`SWEEP`（可変翼の指令角と現在角）、`CLOCK`、`RWR`（脅威警戒。前席専用で、`m_Combat` か `m_bEcmToggle 1` のある機体で使える）、`COMPASS`（予備磁気コンパスのカード。磁気偏差の補正はなく機首方位をそのまま表示）、`AIRSPEED`／`AOA`／`RPM`／`FUEL`／`FUEL_FLOW`／`LOAD` の各ゲージ、双発用 `TWIN_RPM`／`TWIN_ENGINE`／`HYDRAULICS`／`HYDRAULIC_GROUP`／`CABIN_ALTITUDE`。
 
 - `FLIGHT` と `NAVIGATION` は表示電源に連動し、`STANDBY` は独立して主電源に連動する。
 - 固定フォーマット表示（`m_bFixedFormat 1`）でも席ごとに電源・輝度・コントラストを調整できる。
