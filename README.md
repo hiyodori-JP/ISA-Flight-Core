@@ -1,5 +1,7 @@
 # ISA FLIGHT CORE
 
+[English](README_en.md)
+
 Arma Reforger で本格的な固定翼機を飛ばすための MOD。
 
 - スクリプトの 6 自由度フライトモデルで、機体ごとの性能を設定ファイルから再現する

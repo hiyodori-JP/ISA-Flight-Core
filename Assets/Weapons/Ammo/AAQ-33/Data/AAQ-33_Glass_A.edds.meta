@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DAC22}Assets/Weapons/Ammo/AAQ-33/Data/AAQ-33_Glass_A.edds"
+ Name "{6C2F1A7E9B4DAC22}ISA Flight Core/Assets/Weapons/Ammo/AAQ-33/Data/AAQ-33_Glass_A.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

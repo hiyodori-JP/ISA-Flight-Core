@@ -20,13 +20,24 @@ enum ISA_FC_ESeeker
 	ANTIRADAR_ACTIVE   // anti radiation with a position memory and its own radar for the end
 }
 
+enum ISA_FC_ERadarGuidance
+{
+	DEFAULT,
+	SEMI_ACTIVE,
+	TWS_ACTIVE
+}
+
 [BaseContainerProps()]
 class ISA_FC_WeaponData
 {
 	[Attribute(desc: "Name used by the stores")]
 	string m_sId;
+	[Attribute(desc: "Public reference specifications for the catalog", category: "Reference")]
+	string m_sPublicReference;
 	[Attribute("0", UIWidgets.ComboBox, "Kind", "", ParamEnumArray.FromEnum(ISA_FC_EWeapon))]
 	ISA_FC_EWeapon m_eKind;
+	[Attribute("0", UIWidgets.ComboBox, "Radar missile guidance", "", ParamEnumArray.FromEnum(ISA_FC_ERadarGuidance))]
+	ISA_FC_ERadarGuidance m_eRadarGuidance;
 	[Attribute(desc: "Model, shown on the station and in flight. Empty: a streak in flight, nothing on the station", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Body")]
 	ResourceName m_sModel;
 	[Attribute(desc: "Model once it has left, with the wings out. Empty: the same as before", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Body")]
@@ -200,7 +211,7 @@ class ISA_FC_RadarData
 	float m_fDetectRange;
 	[Attribute("0", desc: "Maximum range against 5 m2 after search bonuses [NM], zero for no cap")]
 	float m_fMaxDetectRange;
-	[Attribute("0.75", desc: "Share of that range looking down into the ground")]
+	[Attribute("0.7", desc: "Share of that range looking down into the ground")]
 	float m_fLookDown;
 	[Attribute("60", desc: "Antenna travel to either side, and up and down [deg]")]
 	float m_fGimbal;
@@ -248,25 +259,46 @@ class ISA_FC_StationData
 	vector m_vMissile;
 	[Attribute("0 0 0", desc: "Way from there to the missile's middle, which is half its thickness away: 0 -1 0 under a rail, -1 0 0 or 1 0 0 beside one. 0 0 0: its middle is there", category: "Mount")]
 	vector m_vHang;
+	[Attribute("0 0 0", desc: "Visual yaw, pitch and roll of the missile relative to the station [deg]", category: "Mount")]
+	vector m_vMissileAngles;
 	[Attribute(desc: "Pylon drawn at the station's point while any other store is on it. Empty: none", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Mount")]
 	ResourceName m_sPylon;
 	[Attribute("0", desc: "How far below the station's point the other stores hang: the foot of the pylon, less 0.16 [m]", category: "Mount")]
 	float m_fDrop;
+	[Attribute("0", desc: "Height of the pylon's retaining shoe above the store datum for a single air to ground missile [m]", category: "Mount")]
+	float m_fPylonContact;
 	[Attribute("0", desc: "How far the station leans outboard about the fore and aft line: its stores hang square to the skin there [deg]", category: "Mount")]
 	float m_fCant;
+	[Attribute("0", desc: "How far the station's nose turns outboard about the up line, as pylons toed out on a wing: all its stores point along it [deg]", category: "Mount")]
+	float m_fToe;
 
-	//! The station's own frame: x right, y up, z forward, turned outboard by its cant
+	//! The station's own frame: x right, y up, z forward, leaned outboard by its cant, its nose turned outboard by
+	//! its toe
 	void Frame(out vector mat[4])
 	{
 		Math3D.MatrixIdentity4(mat);
 		float a = m_fCant * Math.DEG2RAD;
+		float t = m_fToe * Math.DEG2RAD;
 		if (m_vPosition[0] < 0)
+		{
 			a = -a;
+			t = -t;
+		}
 		float c = Math.Cos(a);
 		float s = Math.Sin(a);
 		mat[0] = Vector(c, s, 0);
 		mat[1] = Vector(-s, c, 0);
 		mat[3] = m_vPosition;
+		if (t == 0)
+			return;
+		// turned about the up line: forward swings outboard
+		float ct = Math.Cos(t);
+		float st = Math.Sin(t);
+		for (int i = 0; i < 3; i++)
+		{
+			vector v = mat[i];
+			mat[i] = Vector(v[0] * ct + v[2] * st, v[1], v[2] * ct - v[0] * st);
+		}
 	}
 
 	//! A place given from the station's point, in the aircraft's own space
@@ -512,6 +544,9 @@ class ISA_FC_Loadout
 				place[0] = -place[0];
 			return foot + place;
 		}
+		if (spot.m_fPylonContact > 0 && weapon &&
+			(weapon.m_eKind == ISA_FC_EWeapon.MAVERICK || weapon.m_eKind == ISA_FC_EWeapon.HARM))
+			return foot + Vector(0, spot.m_fPylonContact - weapon.m_fDiameter * 0.5, 0);
 		if (!weapon || weapon.m_eKind != ISA_FC_EWeapon.BOMB)
 			return foot;
 		// a bomb has its lugs against the pylon, the thicker the lower its middle

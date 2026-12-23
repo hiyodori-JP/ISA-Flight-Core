@@ -5,6 +5,8 @@ class ISA_FC_Lamp : ISA_VC_Lamp
 {
 	ref Color m_Color;
 	float m_fStrength;
+	IEntity m_BeamMount;
+	vector m_vBeamMountPosition;
 	protected float m_fLevel = 1;
 
 	void Level(float level)
@@ -34,8 +36,8 @@ class ISA_FC_Lights
 	protected ref array<ref ISA_FC_Lamp> m_aFormation = {};
 	protected ref ISA_FC_Lamp m_Beacon;
 	protected ref array<ref ISA_FC_Lamp> m_aWingStrobes = {};
-	protected ref ISA_FC_Lamp m_Landing;
-	protected ref ISA_FC_Lamp m_Taxi;
+	protected ref array<ref ISA_FC_Lamp> m_aLanding = {};
+	protected ref array<ref ISA_FC_Lamp> m_aTaxi = {};
 	protected LightEntity m_Consoles;
 	protected LightEntity m_ConsolesRight;
 	protected LightEntity m_Panel;
@@ -84,13 +86,13 @@ class ISA_FC_Lights
 	protected bool m_bBuilt;
 
 	//------------------------------------------------------------------------------------------------
-	void Update(IEntity owner, ISA_FC_State state, int lights)
+	void Update(IEntity owner, ISA_FC_State state, int lights, ISA_FC_Airframe airframe = null)
 	{
 		if (!m_bBuilt)
 		{
 			if (lights == 0 && m_fTailFlood == 0)
 				return;
-			Build(owner);
+			Build(owner, airframe);
 		}
 
 		float time = owner.GetWorld().GetWorldTime() * 0.001;
@@ -123,12 +125,26 @@ class ISA_FC_Lights
 		bool pulse = (lights & BEACON) != 0 && Math.Mod(time, 1.3) < 0.08;
 		if (m_Beacon) m_Beacon.Burn(pulse);
 		foreach (ISA_FC_Lamp strobe : m_aWingStrobes) strobe.Burn(pulse);
-		// on the nose leg: dark while it is up
+		// Gear-mounted beams are dark until the gear is down.
 		bool down = state.m_fGear > 0.99;
-		if (m_Landing)
-			m_Landing.Burn(down && (lights & LANDING) != 0);
-		if (m_Taxi)
-			m_Taxi.Burn(down && (lights & TAXI) != 0);
+		bool landingLit = down && (lights & LANDING) != 0;
+		foreach (ISA_FC_Lamp landing : m_aLanding)
+		{
+			if (landingLit && landing.m_BeamMount && landing.m_Light)
+			{
+				vector at = LandingOrigin(owner, landing.m_BeamMount, landing.m_vBeamMountPosition);
+				vector transform[4];
+				landing.m_Light.GetLocalTransform(transform);
+				if (vector.DistanceSq(transform[3], at) > 0.000001)
+				{
+					transform[3] = at;
+					ISA_VC_Motion.SetLocal(landing.m_Light, transform);
+				}
+			}
+			landing.Burn(landingLit);
+		}
+		foreach (ISA_FC_Lamp taxi : m_aTaxi)
+			taxi.Burn(down && (lights & TAXI) != 0);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -216,15 +232,15 @@ class ISA_FC_Lights
 		m_fTailFlood = 0;
 		if (m_Beacon)
 			m_Beacon.Remove();
-		if (m_Landing)
-			m_Landing.Remove();
-		if (m_Taxi)
-			m_Taxi.Remove();
+		foreach (ISA_FC_Lamp landing : m_aLanding)
+			landing.Remove();
+		foreach (ISA_FC_Lamp taxi : m_aTaxi)
+			taxi.Remove();
+		m_aLanding.Clear();
+		m_aTaxi.Clear();
 		foreach (ISA_FC_Lamp strobe : m_aWingStrobes) strobe.Remove();
 		m_aWingStrobes.Clear();
 		m_Beacon = null;
-		m_Landing = null;
-		m_Taxi = null;
 		Remove(m_Consoles);
 		Remove(m_ConsolesRight);
 		Remove(m_Panel);
@@ -242,15 +258,24 @@ class ISA_FC_Lights
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void Build(IEntity owner)
+	protected void Build(IEntity owner, ISA_FC_Airframe airframe)
 	{
 		m_bBuilt = true;
 		if (m_aLayout && !m_aLayout.IsEmpty())
 		{
 			foreach (ISA_FC_LampData light : m_aLayout)
 			{
-				if (light && light.m_fRadius > 0 && light.m_fIntensity > 0)
-					AddLamp(owner, light);
+				if (!light || light.m_fRadius <= 0 || light.m_fIntensity <= 0)
+					continue;
+				IEntity parent = owner;
+				if (!light.m_sAttachment.IsEmpty())
+				{
+					if (!airframe)
+						continue;
+					parent = airframe.FindAttachment(light.m_sAttachment);
+				}
+				if (parent)
+					AddLamp(owner, parent, light);
 			}
 			return;
 		}
@@ -271,11 +296,11 @@ class ISA_FC_Lights
 		m_aFormation.Insert(Lamp(owner, "-0.06 4.20 -5.4", slime, 1.2, 1.5, FORM));
 		m_aFormation.Insert(Lamp(owner, "0.06 4.20 -5.4", slime, 1.2, 1.5, FORM));
 		m_Beacon = Lamp(owner, "0 5.27 -5.95", white, 20.0, 8.0, STROBE);
-		m_Landing = Spot(owner, "0.12 0.85 3.10", "0 -0.10 1", 220, 28, 9.0);
-		m_Taxi = Spot(owner, "-0.12 0.85 3.10", "0 -0.22 1", 80, 60, 7.0);
+		m_aLanding.Insert(LandingSpot(owner, owner, "0.12 0.85 3.10", 220, 28, 9.0));
+		m_aTaxi.Insert(Spot(owner, "-0.12 0.85 3.10", "0 -0.22 1", 80, 60, 7.0));
 	}
 
-	protected void AddLamp(IEntity owner, ISA_FC_LampData light)
+	protected void AddLamp(IEntity aircraft, IEntity owner, ISA_FC_LampData light)
 	{
 		vector at = light.m_vPosition;
 		float radius = light.m_fRadius;
@@ -298,12 +323,11 @@ class ISA_FC_Lights
 				m_aTailFlood.Insert(Spot(owner, at, light.m_vDirection, radius, light.m_fCone, power, false));
 				break;
 			case "LANDING":
-				if (!m_Landing && light.m_vDirection.LengthSq() > 0)
-					m_Landing = Spot(owner, at, light.m_vDirection, radius, light.m_fCone, power);
+				m_aLanding.Insert(LandingSpot(aircraft, owner, at, radius, light.m_fCone, power));
 				break;
 			case "TAXI":
-				if (!m_Taxi && light.m_vDirection.LengthSq() > 0)
-					m_Taxi = Spot(owner, at, light.m_vDirection, radius, light.m_fCone, power);
+				if (light.m_vDirection.LengthSq() > 0)
+					m_aTaxi.Insert(Spot(owner, at, light.m_vDirection, radius, light.m_fCone, power));
 				break;
 		}
 	}
@@ -328,7 +352,31 @@ class ISA_FC_Lights
 		return lamp;
 	}
 
-	protected ISA_FC_Lamp Spot(IEntity owner, vector at, vector way, float radius, float cone, float strength, bool lens = true)
+	protected vector LandingOrigin(IEntity aircraft, IEntity fixture, vector at)
+	{
+		if (fixture != aircraft)
+			at = aircraft.CoordToLocal(fixture.CoordToParent(at));
+		at = Vector(at[0], at[1], at[2] + 0.05);
+		return at;
+	}
+
+	protected ISA_FC_Lamp LandingSpot(IEntity aircraft, IEntity fixture, vector at, float radius, float cone, float strength)
+	{
+		// Moving doors carry the bulb and beam origin. The beam points along the aircraft.
+		if (cone <= 0)
+			cone = 28;
+		ISA_FC_Lamp lamp = Spot(aircraft, LandingOrigin(aircraft, fixture, at), "0 -0.05 1",
+			Math.Max(radius, 220), Math.Min(cone, 28), Math.Max(strength, 9), true, fixture, at);
+		if (fixture != aircraft)
+		{
+			lamp.m_BeamMount = fixture;
+			lamp.m_vBeamMountPosition = at;
+		}
+		return lamp;
+	}
+
+	protected ISA_FC_Lamp Spot(IEntity owner, vector at, vector way, float radius, float cone, float strength,
+		bool lens = true, IEntity fixture = null, vector bulbAt = "0 0 0")
 	{
 		ISA_FC_Lamp lamp = new ISA_FC_Lamp();
 		vector aim = owner.VectorToParent(way.Normalized());
@@ -345,7 +393,11 @@ class ISA_FC_Lights
 		lamp.m_Light = light;
 		lamp.m_Color = new Color(1.0, 0.95, 0.8, 1.0);
 		lamp.m_fStrength = strength;
-		if (lens) lamp.m_Bulb = ISA_FC_Effect.Spawn(owner, WHITE, at);
+		if (lens)
+		{
+			if (fixture) lamp.m_Bulb = ISA_FC_Effect.Spawn(fixture, WHITE, bulbAt);
+			else lamp.m_Bulb = ISA_FC_Effect.Spawn(owner, WHITE, at);
+		}
 		lamp.Burn(false);
 		return lamp;
 	}

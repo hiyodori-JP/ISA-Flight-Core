@@ -8,33 +8,25 @@
 //!     ENGINE FAULT stays until the throttle is back at OFF
 //!   - ELEC SYS and SEC with main power on until the generator is online at idle; ENG CONT (new switch) SEC: SEC
 //!     caution and no afterburner
-//!   - EPU: ON runs it; NORM starts it by itself in flight when the generator is lost. It keeps the hydraulics and the
-//!     essential power; below 80 % RPM it burns hydrazine (about 10 minutes)
 //!   - ENG FEED OFF high up: flame out after 10 s
 //!   - PROBE HEAT off in the air, AIR SOURCE off (EQUIP HOT on the ground, CABIN PRESS high up), OBOGS supply off
 //! Runs on the pilot's machine, like the rest of the avionics (ISA_FC_Avionics holds it). Lamps that the cockpit model does not have (JFS RUN,
-//! EPU RUN, the ELEC panel) are not drawn: the log tells their changes.
+//! the ELEC panel) are not drawn: the log tells their changes.
 class ISA_FC_F16Systems
 {
 	static const float GENERATOR_RPM = 0.55;     // the main generator comes online (as the core has it)
 	static const float LIGHT_OFF_RPM = 0.20;     // the throttle goes to IDLE from here
-	static const float BLEED_RPM = 0.80;         // above this the EPU runs on the engine's air, not on hydrazine
-	static const float HYDRAZINE_TIME = 600;     // [s] of hydrazine running on it alone
-	static const float EPU_SPOOL = 2;            // [s] to EPU RUN
 	static const float HOT_START_TIME = 4;       // [s] of rising temperature before the start is broken off
 	static const float FEED_HEIGHT = 5000;       // [m] above the sea: without the boost pumps the engine starves
 	static const float FEED_TIME = 10;           // [s]
 	static const float CABIN_HEIGHT = 7600;      // [m] (25 000 ft)
 	static const float EQUIP_TIME = 180;         // [s] running on the ground without cooling air
 
-	bool m_bEpuRunning;
-	float m_fHydrazine = 1;                      // share left
 	bool m_bSec;
 	bool m_bEngineFault;
 	bool m_bOxygenLow;                           // OXY LOW: the supply is off and she is high enough to need it
 	protected bool m_bHotStart;
 	protected float m_fHotTimer;
-	protected float m_fEpuSpool;
 	protected float m_fFeedOff;
 	protected float m_fNoCooling;
 	protected bool m_bWasMainOnline;
@@ -48,30 +40,11 @@ class ISA_FC_F16Systems
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Before the core's avionics: what the EPU and the engine do with the switches as they stand
+	//! Before the core's avionics: what the engine does with the switches as they stand
 	void Before(ISA_FC_AircraftComponent plane, ISA_FC_Switches switches, float dt)
 	{
 		ISA_FC_State state = plane.GetState();
-		int main = switches.State("MAIN_PWR", 2);
-		bool airborne = !state.m_bOnGround;
 		m_bSec = switches.State("ENG_CONT", 0) == 1;
-
-		// EPU: ON runs it; NORM only in the air, once the generator is lost; OFF never
-		int epu = switches.State("EPU", 1);
-		bool wanted = main > 0 && (epu == 2 || epu == 1 && airborne && state.m_fRpm < GENERATOR_RPM);
-		if (m_fHydrazine <= 0 && state.m_fRpm < BLEED_RPM)
-			wanted = false;
-		if (wanted)
-			m_fEpuSpool += dt;
-		else
-			m_fEpuSpool = 0;
-		bool was = m_bEpuRunning;
-		m_bEpuRunning = wanted && m_fEpuSpool >= EPU_SPOOL;
-		if (m_bEpuRunning && state.m_fRpm < BLEED_RPM)
-			m_fHydrazine = Math.Max(0, m_fHydrazine - dt / HYDRAZINE_TIME);
-		state.m_bEpu = m_bEpuRunning;
-		if (m_bEpuRunning != was)
-			PrintFormat("[ISA_FC] EPU RUN %1, hydrazine %2 percent", m_bEpuRunning, Math.Round(m_fHydrazine * 100));
 
 		// a hot start: no fire, only heat, then the start is broken off
 		if (m_bHotStart)
@@ -114,17 +87,10 @@ class ISA_FC_F16Systems
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! After the core's avionics: with the EPU running the essential buses keep their power
+	//! After the core's avionics: log the main generator coming online and dropping off
 	void After(ISA_FC_Avionics avionics, ISA_FC_AircraftComponent plane, ISA_FC_Switches switches)
 	{
 		bool online = avionics.m_bMain;
-		if (m_bEpuRunning && switches.State("MAIN_PWR", 2) > 0 && !online)
-		{
-			avionics.m_bMain = true;
-			avionics.m_bHudPower = switches.State("MMC", 1) > 0;
-			avionics.m_bMfdPower = switches.State("MFD", 1) > 0;
-			avionics.m_bDedPower = switches.State("UFC", 1) > 0;
-		}
 		if (online != m_bWasMainOnline)
 			PrintFormat("[ISA_FC] main generator online %1 at %2 percent RPM", online, Math.Round(plane.GetState().m_fRpm * 100));
 		m_bWasMainOnline = online;

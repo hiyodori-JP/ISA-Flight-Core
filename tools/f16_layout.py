@@ -27,13 +27,11 @@ PANEL_T = (0.0, 1.0 / _k, PANEL_SLOPE / _k)        # up the panel
 # y on the panel is measured along its face from this point (height, z), so that what is round stays round
 PANEL_PIVOT = (2.45, 4.894)
 
-
 def panel_point(x, y, lift=0.0):
     """x, the panel's own height y, how far out of its face: to the aircraft."""
     along = y - PANEL_PIVOT[0]
     return (x, PANEL_PIVOT[0] + PANEL_T[1] * along + PANEL_N[1] * lift,
             PANEL_PIVOT[1] + PANEL_T[2] * along + PANEL_N[2] * lift)
-
 
 ICP_SLOPE = 0.36
 _i = (1 + ICP_SLOPE * ICP_SLOPE) ** 0.5
@@ -86,14 +84,11 @@ ICP_DOBBER = (-0.018, 2.508)               # RTN left, SEQ right
 ICP_DRIFT = (0.030, 2.508)                 # DRIFT C/O up, NORM, WARN RESET down
 ICP_WHEELS = (("SYM", -0.105, 2.598), ("BRT", -0.105, 2.540), ("RET", 0.105, 2.598), ("CONT", 0.105, 2.540))
 
-
 def icp_top(i):
     return (-0.0825 + i * 0.033, 2.630)
 
-
 def icp_key(row, col):
     return ((-0.064, -0.032, 0.000, 0.040)[col], 2.598 - row * 0.027)
-
 
 # the aft consoles: title, left, top, right, bottom (fractions of the console), what is on it
 CONSOLES = {
@@ -102,7 +97,6 @@ CONSOLES = {
     "console_left": (
         ("MANUAL PITCH", 0.0, 0.000, 0.5, 0.093, "OVRD NORM"),
         ("ENG & JET START", 0.0, 0.093, 0.5, 0.243, "JFS ENG-CONT MAX-POWER AB-RESET"),
-        ("EPU", 0.0, 0.243, 0.5, 0.336, "!EPU TEST"),
         ("ELEC", 0.0, 0.336, 0.5, 0.486, "#FLCS #BATT MAIN-PWR CAUTION"),
         ("FUEL", 0.0, 0.486, 0.5, 0.636, "!MASTER TANK-INERT *ENG-FEED AIR-REFUEL"),
         ("FLT CONTROL", 0.0, 0.636, 0.5, 0.850, "DIGITAL ALT-FLAPS MANUAL-TF LE-FLAPS FLCS-RESET BIT"),
@@ -130,9 +124,9 @@ CONSOLES = {
         ("DTU", 0.0, 0.918, 1.0, 1.000, "#DTU #LOCK"),
     ),
 }
+
 # how many stand beside each other, and where one panel needs it otherwise than two
 COLUMNS = {"SNSR PWR": 4, "ZEROIZE": 1, "NUCLEAR": 1}
-
 
 def controls(name):
     """Where each switch or knob of an aft console is: u, v, kind, words. Kinds: switch, *knob, !guard,
@@ -147,11 +141,10 @@ def controls(name):
         for i, word in enumerate(words):
             edge = 0.17 if cols > 2 else 0.26
             u = left + (right - left) * (0.50 if cols == 1 else edge + (1 - 2 * edge) * (i % cols) / (cols - 1))
-            v = top + 0.024 + (bottom - top - 0.030) * ((i // cols) + 0.42) / rows
+            v = top + 0.024 + (bottom - top - 0.030) * ((i // cols) + 0.42)
             kind = {"*": "knob", "!": "guard", "#": "light", "=": "window"}.get(word[0], "switch")
             out.append((u, v, kind, word.lstrip("*!#=")))
     return out
-
 
 # the forward, sloped consoles: u, v, kind, words
 AUX_LEFT = (
@@ -170,96 +163,11 @@ DOWN_LOCK = (0.85, 0.47)
 # right: round gauges u, v, radius (fraction of the width), words, needle
 AUX_DIALS = (
     (0.70, 0.095, 0.17, "FUEL x1000", 0.72), (0.82, 0.265, 0.09, "HYD A", 0.60), (0.82, 0.375, 0.09, "HYD B", 0.60),
-    (0.78, 0.545, 0.15, "EPU FUEL", 0.96), (0.76, 0.770, 0.16, "CLOCK", 0.35), (0.40, 0.790, 0.14, "CAB PRESS", 0.25),
+    (0.76, 0.770, 0.16, "CLOCK", 0.35), (0.40, 0.790, 0.14, "CAB PRESS", 0.25),
 )
 COMPASS = (0.25, 0.095)
 PFLD = (0.06, 0.215, 0.62, 0.305)
 CAUTION = (0.04, 0.345, 0.62, 0.665)
-# ahead of the sensor power switches and behind the caution lamps, clear of both
-STICK = (0.378, 0.80)
-
-# ---------------- the live screens
-# cells of the 1024 x 1024 render target: left, top, width, height. ISA_FC_Mfd.DrawCockpit draws into the same.
-SCREEN_CELLS = {
-    "mfd_left": (0, 0, 512, 512), "mfd_right": (512, 0, 512, 512),
-    "kias": (0, 512, 192, 192), "alt": (192, 512, 192, 192), "adi": (384, 512, 192, 192), "ehsi": (576, 512, 192, 192),
-    "ded": (768, 512, 256, 120), "pfld": (768, 640, 256, 80),
-    "noz": (0, 704, 128, 128), "rpm": (128, 704, 128, 128), "ftit": (256, 704, 128, 128), "flow": (384, 704, 128, 128),
-    "fuel": (512, 704, 128, 128),
-    "rwr": (640, 704, 192, 192),
-    "cmds": (832, 704, 192, 64), "caution": (0, 896, 256, 128),
-    # the lamps that light, each 96 x 64
-    "lamp_caution": (256, 896, 96, 64), "lamp_fire": (352, 896, 96, 64), "lamp_hyd": (448, 896, 96, 64),
-    "lamp_flcs": (544, 896, 96, 64), "lamp_config": (640, 896, 96, 64), "lamp_canopy": (736, 896, 96, 64),
-    "lamp_wheel": (832, 896, 64, 64),
-    "aoa_index": (896, 896, 64, 128), "ar_nws": (960, 896, 64, 128),
-    "lamp_tffail": (384, 832, 64, 64), "lamp_stripes": (448, 832, 64, 64),
-    # the faces of the buttons beside the threat warning scope, each 64 x 48
-    "key_handoff": (0, 832, 64, 48), "key_launch": (64, 832, 64, 48), "key_priority": (128, 832, 64, 48),
-    "key_unknown": (192, 832, 64, 48), "key_systest": (256, 832, 64, 48), "key_tgtsep": (320, 832, 64, 48),
-    # the ECM ENABLE light on the miscellaneous panel
-    "lamp_ecm": (832, 768, 64, 48),
-}
-EHSI_KEY = (-0.030, 2.111)                 # its mode button
-EHSI = (0.0, 2.173, 0.054, 0.053)         # centre x, centre y, half width, half height
-HUD_HALF = 0.104                          # half width of what the combining glass shows
-HUD_GLASS = (2.712, 2.934)                # bottom and top of it, both on an upright plane at HUD_Z
-HUD_Z = 4.870
-# the glass itself, leaning back 45 degrees (gen_f16_model: z = 7.6 - y): (height, distance ahead) of its lower and
-# upper edge, a little inside the frame. The HUD is cut to it as seen from wherever the eye really is
-HUD_EDGE_LOW = (2.660, 4.940)
-HUD_EDGE_HIGH = (2.915, 4.685)
-HUD_LAYOUT = 1.0                          # size of the HUD's layout in the cockpit
-
-# small legends of lamps and buttons: name, words, colour of the words, of the face
-TILES = (
-    ("t_caution", "MASTER\nCAUTION", (255, 208, 40), (22, 22, 20)), ("t_tffail", "TF-FAIL", (255, 96, 40), (22, 20, 20)),
-    ("t_fack", "F-ACK", (222, 226, 222), (26, 28, 30)), ("t_iff", "IFF\nIDENT", (222, 226, 222), (26, 28, 30)),
-    ("t_fire", "ENG FIRE\nENGINE", (255, 96, 40), (24, 18, 18)), ("t_hyd", "HYD/OIL\nPRESS", (255, 96, 40), (24, 18, 18)),
-    ("t_flcs", "FLCS\nDBU ON", (255, 96, 40), (24, 18, 18)), ("t_config", "TO/LDG\nCONFIG", (255, 96, 40), (24, 18, 18)),
-    ("t_canopy", "CANOPY\nOXY LOW", (255, 96, 40), (24, 18, 18)),
-    ("t_stripes", "", (255, 128, 40), (24, 20, 18)), ("t_adv", "ACTIVE\nSTBY", (222, 226, 222), (22, 24, 22)),
-    ("t_gain", "GAIN\n\u25bc", (230, 232, 228), (96, 98, 100)), ("t_sym", "SYM\n\u25bc", (230, 232, 228), (96, 98, 100)),
-    ("t_brt", "BRT\n\u25bc", (230, 232, 228), (96, 98, 100)), ("t_con", "CON\n\u25bc", (230, 232, 228), (96, 98, 100)),
-    ("t_handoff", "HANDOFF", (104, 110, 106), (16, 18, 18)), ("t_launch", "MISSILE\nLAUNCH", (255, 96, 40), (24, 18, 18)),
-    ("t_priority", "PRIORITY\nMODE", (104, 110, 106), (16, 18, 18)), ("t_unknown", "UNKNOWN", (104, 110, 106), (16, 18, 18)),
-    ("t_systest", "SYS TEST", (104, 110, 106), (16, 18, 18)), ("t_tgtsep", "TGT SEP", (104, 110, 106), (16, 18, 18)),
-)
-for _i, _tile in enumerate(TILES):
-    _x, _y = 1100 + (_i % 8) * 112, 1450 + (_i // 8) * 80
-    RECTS[_tile[0]] = (_x, _y, _x + 104, _y + 72)
-RECTS["jettison"] = (1100, 1720, 1460, 1780)
-
-# the miscellaneous panel beside the left display: id, x, y, kind, words, where the words go
-MISC = (
-    ("RF", -0.333, 2.468, "switch", "RF"),
-    ("LASER", -0.350, 2.428, "switch", "LASER\nARM"),
-    ("ECM", -0.315, 2.432, "button", "ECM"),
-    ("ALT_REL", -0.314, 2.401, "button", "ALT REL"),
-    ("MASTER_ARM", -0.333, 2.368, "switch", "MASTER ARM"),
-    ("ADV_MODE", -0.341, 2.336, "button", "ADV MODE"),
-    ("ROLL_AP", -0.352, 2.307, "switch", "ROLL"),
-    ("PITCH_AP", -0.314, 2.307, "switch", "PITCH"),
-)
-# the keys beside the threat warning scope, a stair of one, two and three flush on the right: picture, id, name, x, y
-RWR_KEYS = (
-    ("t_handoff", "RWR_MODE", "HANDOFF", -0.238, 2.571), ("t_launch", "RWR_LAUNCH", "MISSILE LAUNCH", -0.262, 2.550),
-    ("t_priority", "RWR_PRI", "PRIORITY MODE", -0.238, 2.550), ("t_unknown", "RWR_UNK", "UNKNOWN", -0.286, 2.529),
-    ("t_systest", "RWR_TEST", "SYS TEST", -0.262, 2.529), ("t_tgtsep", "RWR_T", "TGT SEP", -0.238, 2.529),
-)
-
-# the caution light panel, four across
-CAUTION_NAMES = (
-    "FLCS\nFAULT", "ENGINE\nFAULT", "AVIONICS\nFAULT", "SEAT NOT\nARMED",
-    "ELEC SYS", "SEC", "EQUIP\nHOT", "NWS\nFAIL",
-    "PROBE HEAT", "FUEL/OIL\nHOT", "RADAR\nALT", "ANTI\nSKID",
-    "CADC", "INLET\nICING", "IFF", "HOOK",
-    "STORES\nCONFIG", "OVERHEAT", "NUCLEAR", "OBOGS",
-    "ATF NOT\nENGAGED", "EEC", "", "CABIN\nPRESS",
-    "FWD\nFUEL LOW", "BUC", "", "",
-    "AFT\nFUEL LOW", "", "", "",
-)
-
 # the lamps set on the flat face of the glare shield's rim: picture (None: a blank one), x, y, which way its words
 # run, its length that way and across it. Left: separate square keys in their collars. Right: five split lamps in one
 # block. After pages 45 and 46 of the DCS F-16C guide
@@ -281,17 +189,13 @@ BROW_DEPTH = 0.70                          # how far the rim stands out of the p
 # the left half of the rim, from its foot to the head up display; the right half is its mirror
 COAMING = ((-0.386, 2.292), (-0.388, 2.440), (-0.378, 2.492), (-0.340, 2.531), (-0.280, 2.590), (-0.225, 2.612),
            (-0.120, 2.618))
-
-
 def inward(x, y):
     """The glare shield's rim and all on it are set toward the middle: less at its foot, beside the side panel."""
     shift = 0.004 + 0.006 * min(max((y - 2.30) / 0.14, 0.0), 1.0)
     return x + (shift if x < 0 else -shift)
 
-
 COAMING = tuple((round(inward(x, y), 4), y) for x, y in COAMING)
 EYEBROW = tuple((name, round(inward(x, y), 4), y, ahead, long, wide) for name, x, y, ahead, long, wide in EYEBROW)
-
 
 def eyebrow_corners(x, y, ahead, long, wide):
     """The four corners of a lamp on the panel's x and y: top left, top right, bottom right, bottom left."""

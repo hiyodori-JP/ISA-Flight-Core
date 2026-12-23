@@ -1,0 +1,10 @@
+GenericEntity {
+ ID "6C2F1A7E9B4DCB40"
+ components {
+  MeshObject "{6C2F1A7E9B4DCB41}" {
+   Object "{6C2F1A7E9B4DCB30}Assets/Weapons/Ammo/F14-WingRail/F14-WingRail.xob"
+  }
+  Hierarchy "{6C2F1A7E9B4DCB42}" {
+  }
+ }
+}

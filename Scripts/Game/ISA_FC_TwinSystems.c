@@ -25,9 +25,9 @@ class ISA_FC_TwinSystems
 	protected static const int PUMP_R = 32;
 	protected static const int VENT = 64;
 
-	bool MainPower()
+	bool MainPower(bool keyboardPower = false)
 	{
-		return m_iPower == 2 && Generating();
+		return keyboardPower || (m_iPower == ISA_VC_Power.MAIN && Generating());
 	}
 
 	bool Generating()
@@ -100,6 +100,34 @@ class ISA_FC_TwinSystems
 
 	protected bool m_bStartRight;
 	protected bool m_bStopLeft;
+
+	void SetKeyboardPower(ISA_FC_State state, bool enabled)
+	{
+		m_bStartRight = false;
+		m_bStopLeft = false;
+		m_iPower = ISA_VC_Power.OFF;
+		if (enabled)
+		{
+			m_iPower = ISA_VC_Power.MAIN;
+			m_iOff = 0;
+		}
+		else
+		{
+			SetRun(state, m_Left, FEED_L, false);
+			SetRun(state, m_Right, FEED_R, false);
+			m_bAutopilot = false;
+		}
+		Combine(state);
+	}
+
+	void StartAtIdle(ISA_FC_State state)
+	{
+		if ((m_iOff & FEED_L) == 0)
+			ISA_FC_Engine.StartAtIdle(m_Left, m_fIdleRpm);
+		if ((m_iOff & FEED_R) == 0)
+			ISA_FC_Engine.StartAtIdle(m_Right, m_fIdleRpm);
+		Combine(state);
+	}
 
 	void ToggleBoth(ISA_FC_State state)
 	{

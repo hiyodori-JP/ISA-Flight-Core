@@ -4,8 +4,8 @@ GenericEntity : "{E4E4CA52CCB2D22C}Prefabs/Items/Equipment/Binoculars/Binoculars
   InventoryItemComponent "{5222EB4D0C73006B}" {
    Attributes SCR_ItemAttributeCollection "{5222EB4D0A2B466B}" {
     ItemDisplayName UIInfo "{5222EB4D07D865FA}" {
-     Name "AN/PEQ-1 SOFLAM"
-     Description "Laser designator and range finder."
+     Name "#ISA_FC_Config_AN_PEQ_1_SOFLAM"
+     Description "#ISA_FC_Config_LASER_DESIGNATOR_AND_RANGE_FINDER"
     }
     ItemPhysAttributes ItemPhysicalAttributes PhysicalAttributes {
      Weight 5.2

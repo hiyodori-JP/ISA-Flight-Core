@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DC012}Assets/Displays/Data/ISA_FC_Palette_BHOT.edds"
+ Name "{6C2F1A7E9B4DC012}ISA Flight Core/Assets/Displays/Data/ISA_FC_Palette_BHOT.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

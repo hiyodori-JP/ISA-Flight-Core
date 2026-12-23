@@ -8,6 +8,23 @@ GameProject {
  }
  Configurations {
   GameProjectConfig PC {
+   WidgetManagerSettings WidgetManagerSettings "{27F378BBA43F545E}" {
+    StringTables {
+     StringTableDefinition "{49E192041178594F}" {
+      StringTableSource "{E2E409E737265F8A}Language/ISA_FC_Strings.st"
+      Languages {
+       LanguageDefinition "{50F4E777551A550B}" {
+        Code "en_us"
+        StringTableRuntime "{ED20A12778F45357}Language/ISA_FC_Strings.en_us.conf"
+       }
+       LanguageDefinition "{855105DE711F5504}" {
+        Code "ja_jp"
+        StringTableRuntime "{D3438A0F141955D8}Language/ISA_FC_Strings.ja_jp.conf"
+       }
+      }
+     }
+    }
+   }
    PlatformHardware PC
   }
   GameProjectConfig HEADLESS {

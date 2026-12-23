@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{5A39C0DE00005A21}Assets/Weapons/Racks/JAS39_Rail/Data/JAS39_Rail_BCR.edds"
+ Name "{5A39C0DE00005A21}ISA Flight Core/Assets/Weapons/Racks/JAS39_Rail/Data/JAS39_Rail_BCR.edds"
  Configurations {
   PNGResourceClass PC : "{EAB5DE3219F9CBA8}Configs/System/ResourceTypes/PC/TextureColorMap.conf" {
   }

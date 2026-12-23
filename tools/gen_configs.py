@@ -4,8 +4,7 @@
 import pathlib
 
 import f16_data as F16
-import f16_layout as PIT
-from f16_controls import places, CONTROLS as SWITCHES
+from localization import localize_config
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PREFIX = "6C2F1A7E9B4D"
@@ -57,13 +56,15 @@ F16C.update({
                "m_fStartTime": 40, "m_fJfsTime": 8, "m_fShutdownTime": 9},
     # the F-16's flight control computer (cruise gains CAT I and III, takeoff and landing gains)
     "Control": {"m_fMaxG": 9, "m_fMaxAoa": 25.2, "m_fMaxRollRate": 308, "m_fAoaGStart": 15, "m_bLandingGains": True,
-                "m_fCat3Aoa": 16, "m_fFullControlPressure": 2500, "m_fGearAoa": 21, "m_fGearAoaKnee": 18, "m_fCat3Roll": 0.6, "m_fGearRoll": 0.55, "m_fRudderFadeStart": 14,
+                "m_fRollFullPressure": 10500, "m_fRollLowPressure": 1900, "m_fLowPressureRoll": 0.32,
+                "m_fLowPressureRollCommandTime": 0.3, "m_fFlapRoll": 0.65,
+                "m_fCat3Aoa": 16, "m_fFullControlPressure": 2500, "m_fGearAoa": 21, "m_fGearAoaKnee": 18, "m_fCat3Roll": 0.6, "m_fGearRoll": 0.5, "m_fRudderFadeStart": 14,
                 "m_bRollOnPath": True},
     "Gear": {"m_fMaxSinkRate": 9},
     "Structure": {"m_fRadarSection": 1.2, "m_fLoadedRadarSection": 3, "m_fCrashImpactSpeed": 5},
     "combat": True,
     # 50 NM peak against the clean nose, including VS. Search peaks at 1.1 times nominal.
-    "radar": {"m_fDetectRange": 64.9418, "m_fMaxDetectRange": 71.436},
+    "radar": {"m_fDetectRange": 64.9418, "m_fMaxDetectRange": 71.436, "m_fLookDown": 0.7},
     # nozzle mouth, wing tips and strakes of the model, for flame and vapour
     "fx": {"nozzles": [(0, 1.931, -5.89)], "m_vWingtip": (4.83, 1.95, -1.9), "m_bStrakes": True,
            "m_vStrake": (0.95, 2.18, 0.9), "m_vBody": (0, 1.95, -0.4), "m_fContrailHeight": 8000, "m_fBingoFuel": 680},
@@ -267,11 +268,14 @@ def mount(name, position):
     if name in ("1", "9"):
         # the launcher on the tip is part of the airframe: the missile hangs outboard of it
         side = -1 if at[0] < 0 else 1
-        values.update({"m_vMissile": (side * F16.TIP_GAP, 0, F16.TIP_AHEAD), "m_vHang": (side, 0, 0)})
+        values.update({"m_vMissile": (F16.TIP_CONTACT_X[name], 0, F16.TIP_AHEAD), "m_vHang": (side, 0, 0)})
     if name in ("2", "3", "7", "8"):
         values.update({"m_sRail": RAIL_PREFAB, "m_vMissile": (0, -F16.RAIL_DROP, F16.RAIL_AHEAD), "m_vHang": (0, -1, 0)})
+    if "m_vMissile" in values:
+        values["m_vMissileAngles"] = F16.MISSILE_ANGLES
     if name in F16.PYLON_STATIONS:
         values["m_sPylon"] = PYLON_PREFAB
+        values["m_fPylonContact"] = F16.PYLON_CONTACT
     if name in F16.PYLON_DEPTH:
         values["m_fDrop"] = F16.PYLON_DEPTH[name]
     if name in F16.CANT:
@@ -279,22 +283,52 @@ def mount(name, position):
     return values
 
 
-def combat(sub, radar):
-    out = [' m_Combat ISA_FC_CombatData "%s" {' % sub(),
-           '  m_sArsenal "%s%s"' % (ARSENAL_GUID, ARSENAL)]
-    out += block(sub, "m_Radar ISA_FC_RadarData", radar, 2)
-    out += block(sub, "m_Gun ISA_FC_GunData", {"m_vMuzzle": tuple(round(v, 3) for v in F16.EXT_GUN)}, 2)
-    out.append("  m_aStations {")
+def f16_stations():
+    stations = []
     for number, allowed, position, *label in STATIONS:
         name = label[0] if label else str(number)
         values = {"m_iNumber": number, "m_sAllowed": allowed}
         values.update(mount(name, position))
         if label:
             values["m_sLabel"] = label[0]
+        stations.append(values)
+    return stations
+
+
+def station_lines(sub, stations):
+    out = ["  m_aStations {"]
+    for values in stations:
         out += block(sub, "ISA_FC_StationData", values, 3)
-    out.append("  }")
+    return out + ["  }"]
+
+
+def mirror_station(source, number, label):
+    station = {**source, "m_iNumber": number, "m_sLabel": label}
+    for key in ("m_vPosition", "m_vMissile", "m_vHang"):
+        if key in source:
+            x, y, z = source[key]
+            station[key] = (-x if x else x, y, z)
+    if "m_vMissileAngles" in source:
+        yaw, pitch, roll = source["m_vMissileAngles"]
+        station["m_vMissileAngles"] = (-yaw, pitch, -roll)
+    return station
+
+
+def combat(sub, radar, gun=None, stations=None, presets=None):
+    if gun is None:
+        gun = {"m_vMuzzle": tuple(round(v, 3) for v in F16.EXT_GUN)}
+    if stations is None:
+        stations = f16_stations()
+    if presets is None:
+        presets = PRESETS
+
+    out = [' m_Combat ISA_FC_CombatData "%s" {' % sub(),
+           '  m_sArsenal "%s%s"' % (ARSENAL_GUID, ARSENAL)]
+    out += block(sub, "m_Radar ISA_FC_RadarData", radar, 2)
+    out += block(sub, "m_Gun ISA_FC_GunData", gun, 2)
+    out += station_lines(sub, stations)
     out.append("  m_aPresets {")
-    for name, stores in PRESETS:
+    for name, stores in presets:
         out += block(sub, "ISA_FC_PresetData", {"m_sName": name, "m_sStores": stores}, 3)
     out += ["  }", " }"]
     return out
@@ -315,11 +349,15 @@ def bomb_model(name, number):
     return "{6C2F1A7E9B4D%04X}Prefabs/Weapons/Ammo/%s/ISA_FC_Missile_%s.et" % (number, name, name.replace("-", ""))
 
 
+# The aft CFT selection can carry a second light bomb on its own middle mount.
+F15_CFT_MID_AHEAD = 2.63
+
+
 # kind: 0 infrared missile, 1 radar missile, 2 bomb
 WEAPONS = [
     weapon("AIM120C", sModel="{6C2F1A7E9B4DA250}Prefabs/Weapons/Ammo/AIM-120C/ISA_FC_Missile_AIM120C.et", fLength=3.65,
-           kind=1, fMass=157, fDiameter=0.178, fDragCoefficient=0.56, fPropellant=51, fBoostThrust=24000,
-           fBoostTime=3, fSustainThrust=10000, fSustainTime=5, fMaxG=35, fNavGain=4, fGuideDelay=0.6, fBattery=150,
+           kind=1, fMass=161, fDiameter=0.178, fDragCoefficient=0.56, fPropellant=60, fBoostThrust=28000,
+           fBoostTime=3, fSustainThrust=14000, fSustainTime=5, fMaxG=35, fNavGain=4, fGuideDelay=0.6, fBattery=150,
            fSeekerRange=16000, fSeekerView=15, fSeekerGimbal=60, bAllAspect=True, fDecoyResistance=0.8, fArmTime=2,
            fFuze=10, fDamage=180, fBlastRadius=15, iCharges=1),
     weapon("AIM9M", sModel="{6C2F1A7E9B4DA050}Prefabs/Weapons/Ammo/AIM-9M/ISA_FC_Missile_AIM9M.et", fLength=2.87,
@@ -404,12 +442,25 @@ def store(name, code, label, carried="", count=0, mass=0, fuel=0, drag=0, **more
     return spec
 
 
+F15_EXTRA_STORES = [
+    (0x7844, store("F15AAQ13", "NVP", "AN/AAQ-13 navigation pod", mass=200, drag=0.0012,
+                   sModel=bomb_model("F15-AAQ13", 0xD150))),
+    (0x7845, store("F15TK600", "TK600", "F-15 600 gal drop tank", mass=205, fuel=1817, drag=0.0028,
+                   sModel=bomb_model("F15-Tank600", 0xD250))),
+]
+for index, (weapon_id, label, radius) in enumerate((("MK82", "Mk-82", .1365), ("GBU38", "GBU-38", .1365))):
+    F15_EXTRA_STORES.append((0x7846 + index, store(
+        f"F15{weapon_id}X2", f"2x {label}", f"2x {label} on CFT middle and aft mounts", weapon_id, 2,
+        mass=120, drag=0.0018, sRack=bomb_model("F15-CftMiddleRack", 0xD550),
+        vPlace1=(0, .105 - radius, 0), vPlace2=(0, .105 - radius, F15_CFT_MID_AHEAD))))
+
+
 # the triple ejector rack and its places: x outboard, y up, z forward
 TER = bomb_model("TER-9A", 0x6A50)
 TER_IN, TER_OUT, TER_LOW = (-0.215, -0.055, 0), (0.215, -0.055, 0), (0, -0.247, 0)
 # the triple launcher of the Maverick. With two on it the inboard rail, by the wheel door, is left empty
 LAU88 = bomb_model("LAU-88", 0x6D50)
-LAU_IN, LAU_OUT, LAU_LOW = (-0.34, -0.15, 0), (0.34, -0.15, 0), (0, -0.52, 0)
+LAU_IN, LAU_OUT, LAU_LOW = (-0.325, -0.15, 0), (0.325, -0.15, 0), (0, -0.5225, 0)
 
 STORES = [
     store("AIM120C", "A120C", "AIM-120C AMRAAM", "AIM120C", 1, mass=45, drag=0.0006),
@@ -466,12 +517,39 @@ def arsenal():
         n[0] += 1
         return guid(n[0])
 
+    # The reference text holds public figures. The motor, steering and damage values balance the game.
+    extra_weapons = [
+        (0x7840, weapon("AIM7", kind=1, eRadarGuidance=1,
+                        sModel="{6C2F1A7E9B4DC650}Prefabs/Weapons/Ammo/AIM-7P/ISA_FC_Missile_AIM7P.et",
+                        sPublicReference="AIM-7P Block I: approx. 70 km (AIM-7M/P estimate), Mach 4; "
+                                         "semi-active radar, improved guidance; 40 kg blast-fragmentation warhead",
+                        fLength=3.66, fMass=231, fDiameter=0.203, fDragCoefficient=0.56, fPropellant=70,
+                        fBoostThrust=34500, fBoostTime=3, fSustainThrust=14500, fSustainTime=5,
+                        fMaxG=30, fNavGain=4, fGuideDelay=0.6, fBattery=90, fSeekerView=15, fSeekerGimbal=60,
+                        bAllAspect=True, fDecoyResistance=0.8, fArmTime=2, fFuze=10, fDamage=205,
+                        fBlastRadius=15, iCharges=1)),
+        (0x7841, weapon("AIM54", kind=1, eRadarGuidance=2,
+                        sModel="{6C2F1A7E9B4DC750}Prefabs/Weapons/Ammo/AIM-54C/ISA_FC_Missile_AIM54C.et",
+                        sPublicReference="AIM-54C ECCM/Sealed: approx. 150 km (AIM-54C estimate), Mach 5; "
+                                         "terminal active radar, improved ECCM; 60 kg fragmentation warhead",
+                        fLength=3.96, fMass=463, fDiameter=0.38, fDragCoefficient=0.56, fPropellant=160,
+                        fBoostThrust=74000, fBoostTime=3, fSustainThrust=33000, fSustainTime=16,
+                        fMaxG=24, fNavGain=4, fGuideDelay=0.6, fBattery=190, fSeekerRange=16000,
+                        fSeekerView=15, fSeekerGimbal=60, bAllAspect=True, fDecoyResistance=0.86,
+                        fArmTime=2, fFuze=10, fDamage=260, fBlastRadius=19, iCharges=1)),
+    ]
+    extra_stores = [(0x7842, store("AIM7", "AIM7", "AIM-7P Sparrow (Block I)", "AIM7", 1, mass=45, drag=0.0006)),
+                    (0x7843, store("AIM54", "AIM54", "AIM-54C Phoenix (ECCM/Sealed)", "AIM54", 1, mass=45, drag=0.0006)),
+                    *F15_EXTRA_STORES]
     out = ["ISA_FC_Arsenal {"]
-    for field, kind, items in (("m_aWeapons", "ISA_FC_WeaponData", WEAPONS), ("m_aStores", "ISA_FC_StoreData", STORES),
-                               ("m_aAmmo", "ISA_FC_AmmoData", AMMO)):
+    for field, kind, items, extra in (("m_aWeapons", "ISA_FC_WeaponData", WEAPONS, extra_weapons),
+                                      ("m_aStores", "ISA_FC_StoreData", STORES, extra_stores),
+                                      ("m_aAmmo", "ISA_FC_AmmoData", AMMO, ())):
         out.append(" %s {" % field)
         for item in items:
             out += block(sub, kind, item, 2)
+        for index, item in extra:
+            out += block(lambda: guid(index), kind, item, 2)
         out.append(" }")
     out += ["}", ""]
     return "\n".join(out)
@@ -485,6 +563,8 @@ def parts():
     for index, name, hinge, axis, drive, around in F16.placed():
         values = {"m_sModel": F16.part_guid(index, F16.PREFAB) + F16.part_prefab(index),
                   "m_vHinge": tuple(round(v, 4) for v in hinge), "m_vAxis": tuple(round(v, 4) for v in axis)}
+        if name in F16.LIGHT_DOORS:
+            values["m_sAttachment"] = name
         for key, value in drive.items():
             if key in ("ring", "phase", "centre", "radius"):
                 continue
@@ -510,12 +590,17 @@ def parts():
 
 
 def cockpit():
+    import f16_layout as PIT
+    from f16_controls import places, CONTROLS as SWITCHES
+
     """Where the live screens of the F-16C are, and its combining glass."""
     index = len(F16.PARTS) + 3
     out = [' m_Cockpit ISA_FC_CockpitData "%s" {' % F16.part_guid(index, 0x38)]
     values = (("m_sScreens", '"%s%s/ISA_FC_F16C_Screens.et"' % (F16.part_guid(index, F16.PREFAB), F16.PART_PREFABS)),
               ("m_sLayout", '"{%sC010}UI/layouts/ISA_FC_Cockpit.layout"' % PREFIX),
-              ("m_vEye", "%s %s %s" % F16.EYE), ("m_fHudHalf", 0.07), ("m_fHudBottom", 2.71),
+              ("m_vEye", "%s %s %s" % F16.EYE), ("m_vDesignEye", "0 2.83 4.362"),
+              ("m_vHudEyeBoxHalf", "0.075 0.11 0.115"), ("m_vHudTfov", "16 21 0"),
+              ("m_fHudHalf", 0.07), ("m_fHudBottom", 2.71),
               ("m_fHudTop", 2.9), ("m_fHudZ", PIT.HUD_Z), ("m_fHudBottomZ", 4.965),
               ("m_fHudTopZ", 4.79), ("m_fHudScale", PIT.HUD_LAYOUT), ("m_bStrokeDisplays", 1))
     out += ["  %s %s" % pair for pair in values]
@@ -560,8 +645,46 @@ def cockpit():
     return out
 
 
+def lamp_lines(sub, lamps, origins=None):
+    out = [" m_aLights {"]
+    for kind, pos, radius, intensity, options in lamps:
+        if origins and "m_sAttachment" in options:
+            origin = origins[options["m_sAttachment"]]
+            pos = tuple(a - b for a, b in zip(pos, origin))
+        fields = dict(m_sKind=kind, m_vPosition=pos, m_fRadius=radius, m_fIntensity=intensity, **options)
+        out += block(sub, "ISA_FC_LampData", fields, 2)
+    return out + [" }"]
+
+
+def f16_lamp_lines():
+    ids = (guid(0x3180 + i) for i in range(len(F16.LIGHTS)))
+    return lamp_lines(ids.__next__, F16.LIGHTS)
+
+
+def placeholder_lights(spec):
+    length = spec["Placeholder"].get("m_fLength", 15)
+    span = spec["Aero"].get("m_fWingSpan", 10)
+    y = spec["Mass"].get("m_vCentreOfGravity", (0, 1.8, 0))[1]
+    # Match the centres and dimensions of the boxes in ISA_FC_AircraftComponent.BuildMesh.
+    nose_x, nose_y, nose_z = spec["wheels"][0][0]
+    leg = max(0.2, y - nose_y)
+    return [
+        ("NAV_RED", (-span / 2, y, -0.06 * length), 6, 4, dict(m_vColor=(1, .03, .02))),
+        ("NAV_GREEN", (span / 2, y, -0.06 * length), 6, 4, dict(m_vColor=(.03, 1, .25))),
+        ("NAV_WHITE", (0, y, -length / 2), 4, 3, dict(m_vColor=(1, .97, .9))),
+        ("BEACON", (0, y + 0.19 * length, -0.4 * length), 20, 8, dict(m_vColor=(1, .97, .9))),
+        *(("FORMATION", at, 1.2, 1.5, dict(m_vColor=(.35, 1, .2))) for at in (
+            (-0.48 * span, y + 0.1, -0.06 * length), (0.48 * span, y + 0.1, -0.06 * length),
+            (-0.1, y + 0.11 * length, -0.4 * length), (0.1, y + 0.11 * length, -0.4 * length))),
+        ("LANDING", (nose_x, nose_y + 0.75 * leg, nose_z + 0.225), 220, 9, dict(m_vDirection=(0, -.1, 1), m_fCone=28)),
+        ("TAXI", (nose_x, nose_y + 0.55 * leg, nose_z + 0.225), 80, 7, dict(m_vDirection=(0, -.22, 1), m_fCone=60)),
+    ]
+
+
 def config(spec, base):
     out = ["ISA_FC_AircraftData {", ' m_sName "%s"' % spec["name"]]
+    if spec.get("ecm_toggle"):
+        out.append(" m_bEcmToggle 1")
     if spec.get("presentation"):
         out.append(' m_sPresentationId "%s"' % spec["presentation"])
     n = [base]
@@ -603,6 +726,12 @@ def config(spec, base):
     if spec.get("model"):
         out += parts()
         out += cockpit()
+        out += f16_lamp_lines()
+    elif spec["Placeholder"].get("m_bShow", True):
+        lamps = placeholder_lights(spec)
+        # Use the 0x4xxx range because the Eagle's config extends across several 0x3xxx blocks.
+        ids = (guid(base + 0x10C0 + i) for i in range(len(lamps)))
+        out += lamp_lines(ids.__next__, lamps)
     if spec.get("configure"):
         spec["configure"](out, sub)
     out += ["}", ""]
@@ -822,10 +951,26 @@ def prefab(name, conf_guid, conf_rel, spec, base):
 def write(rel, text):
     path = ROOT / rel
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.suffix in (".conf", ".et"):
+        text = localize_config(text, ROOT)
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def f15_mount_resources():
+    # These simple meshes share the existing Eagle mount materials and import profiles.
+    template = "F15-WingRail"
+    model = f"Assets/Weapons/Ammo/{template}/{template}.xob.meta"
+    prefab_path = f"Prefabs/Weapons/Ammo/{template}/ISA_FC_Missile_F15WingRail.et"
+    sources = [(rel, (ROOT / rel).read_text()) for rel in (model, prefab_path, prefab_path + ".meta")]
+    parts = ("AAQ13", "Tank600", "WingPylon", "NavPylon", "CftMiddleRack", "TgpPylon", "CentrePylon")
+    for slot, part in enumerate(parts, 1):
+        for rel, source in sources:
+            update = lambda value: value.replace(template, "F15-" + part).replace("F15WingRail", "F15" + part)
+            write(update(rel), update(source).replace("6C2F1A7E9B4DCD", f"6C2F1A7E9B4DD{slot:X}"))
+
+
 if __name__ == "__main__":
+    f15_mount_resources()
     write(ARSENAL, arsenal())
     write(ARSENAL + ".meta", meta(ARSENAL_GUID, ARSENAL, "CONFResourceClass"))
 

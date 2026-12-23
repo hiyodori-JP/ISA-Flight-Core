@@ -6,10 +6,11 @@
 occlusion in alpha. 1024 x 1024: rows 0..255 the body unrolled (left tail, right nose), rows 300..399 plain patches
 (paint, dark, metal, seeker glass).
 """
+import math
 import pathlib
-
 import sys
-from PIL import Image, ImageDraw
+
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SIZE, STRIP = 1024, 256
@@ -95,6 +96,41 @@ bomb("TER-9A", 1.30, (0.46, -0.48), paint=(150, 154, 152, 150))
 # the launcher of the Maverick; the ids after those of the bombs belong to the designator
 bomb("LAU-88", 1.80, (0.68, -0.68), paint=(150, 154, 152, 150), base=0x6D00)
 
+# Keep these explicit GUID blocks outside the original index-based missile sequence.
+MISSILES["AIM-7P"] = {"base": 0xC600, "length": 3.66, "joints": (1.28, 0.85, 0.38, -0.78, -1.50),
+                      "radome": 1.28, "paint": (185, 191, 194, 135), "dome": (218, 216, 205, 150),
+                      "bands": ((0.63, 0.68, YELLOW), (-0.48, -0.43, BROWN))}
+MISSILES["AIM-54C"] = {"base": 0xC700, "length": 3.96, "joints": (1.23, 0.88, 0.35, -0.82, -1.55),
+                       "radome": 1.23, "paint": (197, 200, 198, 135), "dome": (229, 226, 211, 150),
+                       "bands": ((0.62, 0.69, YELLOW), (-0.60, -0.53, BROWN))}
+for name, base, length in (("F14-GloveRack", 0xC800, 1.30), ("F14-BellyRack", 0xC900, 1.56),
+                           ("F15-MissileRack", 0xCA00, 0.90)):
+    MISSILES[name] = {"base": base, "length": length, "joints": (), "radome": None,
+                      "paint": (158, 162, 162, 150), "bands": ()}
+
+RACK_VARIANTS = {
+    "F14-WingRail": (0xCB00, "F14-GloveRack"),
+    "F14-AftRack": (0xCC00, "F14-BellyRack"),
+    "F15-WingRail": (0xCD00, "F15-MissileRack"),
+    "F15-CftForwardRack": (0xCE00, "F15-MissileRack"),
+    "F15-CftAftRack": (0xCF00, "F15-MissileRack"),
+}
+
+# Body radius and clear axial spans for the motor, mount, identification and cover markings.
+# The spans sit between colour bands and section joints, on the cylindrical skin.
+MARKINGS = {
+    "AIM-9M": (0.0635, (-0.89, -0.57), (-0.53, -0.29), (-0.17, 0.41), (0.83, 1.10)),
+    "AIM-9X": (0.0635, (-1.16, -0.65), (-0.56, -0.25), (-0.12, 0.41), (0.86, 1.16)),
+    "AIM-120C": (0.089, (-1.16, -0.88), (-0.85, -0.59), (-0.45, 0.30), (0.84, 1.26)),
+    "AIM-7P": (0.1015, (-1.19, -0.82), (-0.74, -0.51), (-0.38, 0.34), (0.90, 1.24)),
+    "AIM-54C": (0.19, (-1.22, -0.86), (-0.48, -0.22), (-0.19, 0.31), (0.92, 1.19)),
+    "AGM-65": (0.1525, (-1.17, -0.89), (-0.53, -0.30), (-0.27, 0.11), (0.74, 1.00)),
+    "AGM-88": (0.127, (-1.25, -0.91), (-0.87, -0.60), (0.10, 0.80), (1.04, 1.24)),
+    "AGM-88G": (0.146, (-1.25, -0.91), (-0.87, -0.60), (0.10, 0.80), (1.04, 1.31)),
+}
+
+STENCIL_BRIDGES = {"A": 0.53, "D": 0.50, "P": 0.28, "4": 0.53, "9": 0.27}
+
 PLATFORMS = ("PC", "XBOX_ONE", "XBOX_SERIES", "PS4", "PS5", "HEADLESS")
 COLOUR_MAP = ("EAB5DE3219F9CBA8", "91D862F89991BFBE", "5FEAED1642ECE679", "12273E1A0928F0C4", "531A0D167B1ABD97",
               "BEAF5CD0C438676E")
@@ -111,6 +147,51 @@ def guid(n):
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def paint_markings(bcr, name, spec, col, layout):
+    radius, motor, mount, identity, cover = layout
+    rows_per_metre = STRIP / (math.tau * radius)
+    aspect = (SIZE - 1) / (spec["length"] * rows_per_metre)
+    font = ImageFont.load_default(size=64)
+    paint = spec.get("paint", PAINT)
+    ink = (232, 226, 202) if max(paint[:3]) < 110 else (36, 40, 40)
+    lot = name.split("-", 1)[1]
+
+    def line(span, row, text, metres, stencil=False):
+        left, top, right, bottom = font.getbbox(text, stroke_width=2)
+        mask = Image.new("L", (right - left, bottom - top))
+        pen = ImageDraw.Draw(mask)
+        pen.text((-left, -top), text, font=font, fill=255, stroke_width=2)
+        if stencil:
+            for index, letter in enumerate(text):
+                if letter in STENCIL_BRIDGES:
+                    start = font.getlength(text[:index]) - left
+                    width = font.getlength(letter)
+                    y = round(mask.height * STENCIL_BRIDGES[letter])
+                    pen.rectangle((round(start + width * 0.55), y - 2, round(start + width), y + 2), fill=0)
+
+        height = max(7, round(metres * rows_per_metre))
+        lo, hi = (col(y) for y in span)
+        width = min(hi - lo, round(mask.width * height / mask.height * aspect))
+        mask = mask.resize((width, height), Image.Resampling.LANCZOS)
+        x = (lo + hi - width) // 2
+        # At +X, the nose is to the right and the top of the glyph has larger V.
+        # At -X both UV directions reverse on screen, so rotate the paint by 180 degrees.
+        top = 3 * STRIP // 4 + row - height // 2
+        bcr.paste(ink + (paint[3],), (x, top), mask)
+        bcr.paste(ink + (paint[3],), (x, STRIP - top - height), mask.transpose(Image.Transpose.ROTATE_180))
+
+    line(identity, -15, name, 0.045, stencil=True)
+    line(identity, 8, "GUIDED MISSILE", 0.023)
+    line(identity, 24, f"S/N {lot}-0001", 0.018)
+    line(motor, -8, "ROCKET MOTOR", 0.022)
+    line(motor, 9, f"LOT FC-{lot}-01", 0.018)
+    line(mount, -8, "RAIL GUIDE" if name.startswith("AIM-9") else "MOUNT LUG", 0.020)
+    line(mount, 9, "FWD", 0.018)
+    line(cover, -16, "RADOME COVER" if spec["radome"] is not None else "SEEKER COVER", 0.020)
+    line(cover, 0, "REMOVE BEFORE", 0.020)
+    line(cover, 16, "FLIGHT", 0.020)
 
 
 def textures(folder, name, spec):
@@ -131,6 +212,9 @@ def textures(folder, name, spec):
         draw.line([col(y), 0, col(y), STRIP - 1], fill=LINE, width=2)
         for row in range(8, STRIP, 32):
             draw.ellipse([col(y) - 7, row - 2, col(y) - 3, row + 2], fill=LINE)
+    layout = MARKINGS.get(name) or MARKINGS.get(name[:-1])
+    if layout:
+        paint_markings(bcr, name, spec, col, layout)
     nmo = Image.new("RGBA", (SIZE, SIZE), (128, 128, 0, 255))
     shine = ImageDraw.Draw(nmo)
     for left, colour, metal in ((0, paint, 0), (128, DARK, 0), (256, METAL, 220), (384, glass, 0),
@@ -200,6 +284,21 @@ def glass_material(folder, name, short, colour, base):
     return guid(base + 0x23) + emat
 
 
+def model_and_prefab(name, base, emat, glass=None):
+    short = name.replace("-", "")
+    xob = f"Assets/Weapons/Ammo/{name}/{name}.xob"
+    write(ROOT / (xob + ".meta"), model_meta(guid(base + 0x30), xob, "ISA_FC_" + short, emat,
+                                             base + 0x30, glass))
+
+    prefab = f"Prefabs/Weapons/Ammo/{name}/ISA_FC_Missile_{short}.et"
+    write(ROOT / prefab, "\n".join([
+        "GenericEntity {", ' ID "6C2F1A7E9B4D%04X"' % (base + 0x40), " components {",
+        '  MeshObject "%s" {' % guid(base + 0x41), '   Object "%s%s"' % (guid(base + 0x30), xob), "  }",
+        '  Hierarchy "%s" {' % guid(base + 0x42), "  }", " }", "}", ""]))
+    write(ROOT / (prefab + ".meta"), plain_meta(guid(base + 0x50), prefab, "EntityTemplateResourceClass"))
+    print(name, guid(base + 0x50) + prefab)
+
+
 def main():
     for index, (name, spec) in enumerate(MISSILES.items()):
         base = spec.get("base", 0xA000 + index * 0x100)
@@ -223,17 +322,13 @@ def main():
         glass = None
         if "panes" in spec:
             glass = glass_material(folder, name, short, spec["panes"], base)
-        xob = "%s/%s.xob" % (folder, name)
-        write(ROOT / (xob + ".meta"), model_meta(guid(base + 0x30), xob, "ISA_FC_" + short, guid(base + 0x20) + emat,
-                                                 base + 0x30, glass))
+        model_and_prefab(name, base, guid(base + 0x20) + emat, glass)
 
-        prefab = "Prefabs/Weapons/Ammo/%s/ISA_FC_Missile_%s.et" % (name, short)
-        write(ROOT / prefab, "\n".join([
-            "GenericEntity {", ' ID "6C2F1A7E9B4D%04X"' % (base + 0x40), " components {",
-            '  MeshObject "%s" {' % guid(base + 0x41), '   Object "%s%s"' % (guid(base + 0x30), xob), "  }",
-            '  Hierarchy "%s" {' % guid(base + 0x42), "  }", " }", "}", ""]))
-        write(ROOT / (prefab + ".meta"), plain_meta(guid(base + 0x50), prefab, "EntityTemplateResourceClass"))
-        print(name, guid(base + 0x50) + prefab)
+    for name, (base, material) in RACK_VARIANTS.items():
+        if len(sys.argv) > 1 and name not in sys.argv[1:]:
+            continue
+        emat = f'Assets/Weapons/Ammo/{material}/Data/ISA_FC_{material.replace("-", "")}.emat'
+        model_and_prefab(name, base, guid(MISSILES[material]["base"] + 0x20) + emat)
 
 
 if __name__ == "__main__":

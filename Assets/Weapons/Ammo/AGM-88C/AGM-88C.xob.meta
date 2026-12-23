@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DA930}Assets/Weapons/Ammo/AGM-88C/AGM-88C.xob"
+ Name "{6C2F1A7E9B4DA930}ISA Flight Core/Assets/Weapons/Ammo/AGM-88C/AGM-88C.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4DA931}" {
      SourceMaterial "ISA_FC_AGM88C"
-     AssignedMaterial "{6C2F1A7E9B4DA920}Assets/Weapons/Ammo/AGM-88C/Data/ISA_FC_AGM88C.emat"
+     AssignedMaterial "{6C2F1A7E9B4DA920}ISA Flight Core/Assets/Weapons/Ammo/AGM-88C/Data/ISA_FC_AGM88C.emat"
     }
    }
    MeshParams {

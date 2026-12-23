@@ -1,5 +1,5 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6111}Assets/Weapons/Ammo/MK-84/Data/MK-84_NMO.edds"
+ Name "{6C2F1A7E9B4D6111}ISA Flight Core/Assets/Weapons/Ammo/MK-84/Data/MK-84_NMO.edds"
  Configurations {
   PNGResourceClass PC : "{A968DA7F9A1E3A3E}Configs/System/ResourceTypes/PC/TextureNType.conf" {
   }

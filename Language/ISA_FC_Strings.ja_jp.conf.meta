@@ -1,0 +1,9 @@
+MetaFileClass {
+ Name "{D3438A0F141955D8}Language/ISA_FC_Strings.ja_jp.conf"
+ Configurations {
+  CONFResourceClass PC {
+  }
+  CONFResourceClass HEADLESS : PC {
+  }
+ }
+}

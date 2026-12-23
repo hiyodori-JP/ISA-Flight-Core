@@ -1,15 +1,15 @@
 MetaFileClass {
- Name "{5A39C0DE0000601F}Assets/Weapons/Ammo/LITENING/LITENING.xob"
+ Name "{5A39C0DE0000601F}ISA Flight Core/Assets/Weapons/Ammo/LITENING/LITENING.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{5A39C0DE00006020}" {
      SourceMaterial "ISA_FC_Litening"
-     AssignedMaterial "{5A39C0DE0000601C}Assets/Weapons/Ammo/LITENING/Data/ISA_FC_Litening.emat"
+     AssignedMaterial "{5A39C0DE0000601C}ISA Flight Core/Assets/Weapons/Ammo/LITENING/Data/ISA_FC_Litening.emat"
     }
     MaterialAssignClass "{5A39C0DE00006021}" {
      SourceMaterial "ISA_FC_LiteningLens"
-     AssignedMaterial "{5A39C0DE0000601E}Assets/Weapons/Ammo/LITENING/Data/ISA_FC_LiteningLens.emat"
+     AssignedMaterial "{5A39C0DE0000601E}ISA Flight Core/Assets/Weapons/Ammo/LITENING/Data/ISA_FC_LiteningLens.emat"
     }
    }
    MeshParams {

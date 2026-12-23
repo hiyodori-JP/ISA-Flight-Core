@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DA230}Assets/Weapons/Ammo/AIM-120C/AIM-120C.xob"
+ Name "{6C2F1A7E9B4DA230}ISA Flight Core/Assets/Weapons/Ammo/AIM-120C/AIM-120C.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4DA231}" {
      SourceMaterial "ISA_FC_AIM120C"
-     AssignedMaterial "{6C2F1A7E9B4DA220}Assets/Weapons/Ammo/AIM-120C/Data/ISA_FC_AIM120C.emat"
+     AssignedMaterial "{6C2F1A7E9B4DA220}ISA Flight Core/Assets/Weapons/Ammo/AIM-120C/Data/ISA_FC_AIM120C.emat"
     }
    }
    MeshParams {
