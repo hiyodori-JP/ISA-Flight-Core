@@ -1662,10 +1662,10 @@ class ISA_FC_Hud
 		Timers(weapons);
 		if (weapons.Gun())
 			GunSight(weapons, master);
-		// the bombing solutions need the inertial set's velocity
+		// the bombing and rocket solutions need the inertial set's velocity
 		if (weapons.Bombs() && m_Avionics.m_bNav)
 			BombSight(state, weapons);
-		if (weapons.Rockets())
+		if (weapons.Rockets() && m_Avionics.m_bNav)
 			RocketSight(weapons);
 		if (weapons.Maverick())
 			MaverickSight(weapons);
