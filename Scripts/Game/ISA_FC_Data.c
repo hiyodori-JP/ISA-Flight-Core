@@ -90,7 +90,7 @@ class ISA_FC_AeroData
 	[Attribute("0.6", desc: "Swept: wave drag times this", category: "Sweep")]
 	float m_fSweptWaveDrag;
 
-	[Attribute("0", desc: "Wings that fold for the deck. They move only standing still on the ground with hydraulic pressure", category: "Fold")]
+	[Attribute("0", desc: "Wings that fold for the deck. They move only standing still on the ground or a deck with hydraulic pressure. The prefab needs ISA_FC_WingFoldComponent as well", category: "Fold")]
 	bool m_bWingFold;
 	[Attribute("15", desc: "Seconds to fold or to spread the wings", category: "Fold")]
 	float m_fFoldTime;
@@ -476,6 +476,10 @@ class ISA_FC_SwitchData
 	ref array<float> m_aTurns;
 	[Attribute(desc: "[m] slide along the axis, by state; a button's second is how far it goes in")]
 	ref array<float> m_aSlides;
+	[Attribute("0", desc: "The click area goes with the turns and slides of its own model. m_vPosition is then its place at m_iStart")]
+	bool m_bAreaFollows;
+	[Attribute("", desc: "Optional attachment name from the moving airframe parts. The click area goes with that part, and m_vPosition is relative to it; without that part it cannot be clicked. For switches without a model of their own")]
+	string m_sAttachment;
 }
 
 //! One turn (or slide) of an instrument's moving part, as FlightGear's animation of it
@@ -668,6 +672,10 @@ class ISA_FC_FxData
 	float m_fContrailHeight;
 	[Attribute("680", desc: "Bingo call below this fuel [kg]")]
 	float m_fBingoFuel;
+	[Attribute("", UIWidgets.ResourcePickerThumbnail, desc: "Afterburner flame; empty for the core's own", params: "ptc")]
+	ResourceName m_sFlame;
+	[Attribute("", UIWidgets.ResourcePickerThumbnail, desc: "Shock diamonds in the afterburner plume; empty for the core's own", params: "ptc")]
+	ResourceName m_sDiamonds;
 }
 
 [BaseContainerProps()]

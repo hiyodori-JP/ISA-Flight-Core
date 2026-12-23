@@ -1219,7 +1219,7 @@ class ISA_FC_PilotController
 			case "GEAR": inputs.m_bGearDown = state == 1; break;
 			case "HOOK": inputs.m_bHook = state == 1; break;
 			case "PROBE": inputs.m_bProbe = state == 1; break;
-			case "WING_FOLD": inputs.m_bFold = state == 1; break;
+			case "WING_FOLD": inputs.m_bFold = state == 1 && m_Plane.GetState().m_bFolds; break;
 			case "PARKING": inputs.m_bParkingBrake = state == 2 || (twin && state == 1); break;
 			case "ALT_FLAPS": inputs.m_iFlaps = state * 2; break;
 			case "SPD_BRK":
@@ -1483,7 +1483,8 @@ class ISA_FC_PilotController
 	protected void OnWingFold()
 	{
 		ISA_FC_Inputs inputs = m_Plane.GetInputs();
-		inputs.m_bFold = !inputs.m_bFold;
+		if (m_Plane.GetState().m_bFolds)
+			inputs.m_bFold = !inputs.m_bFold;
 	}
 
 	protected void OnParkingBrake()

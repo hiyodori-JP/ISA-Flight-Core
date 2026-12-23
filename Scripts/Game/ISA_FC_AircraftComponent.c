@@ -59,6 +59,10 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected ref ISA_FC_FlightModel m_Model;
 	protected ref ISA_FC_State m_State = new ISA_FC_State();
 	protected ISA_FC_TwinSystemsComponent m_TwinComponent;
+	protected ISA_FC_WingFoldComponent m_FoldComponent;    // folding wings only
+	protected IEntity m_Deck;                              // what the wheels stood on a frame ago
+	protected vector m_vOnDeck;                            // where on it she was
+	protected vector m_vDeckPoint;                         // and where that was in the world
 	protected ref ISA_FC_Inputs m_Inputs = new ISA_FC_Inputs();
 	protected bool m_bCarrierLaunchBarModel;
 	protected ref ISA_FC_Environment m_Environment = new ISA_FC_Environment();
@@ -357,6 +361,15 @@ class ISA_FC_AircraftComponent : ScriptComponent
 				if (m_iInitialNozzles) ISA_FC_FlightFrame.RestoreNozzles(m_State, m_iInitialNozzles);
 			}
 		}
+		if (m_Data.m_Aero.m_bWingFold)
+		{
+			m_FoldComponent = ISA_FC_WingFoldComponent.Cast(owner.FindComponent(ISA_FC_WingFoldComponent));
+			if (m_FoldComponent)
+			{
+				m_State.m_bFolds = true;
+				m_FoldComponent.Begin(m_Inputs, m_State);
+			}
+		}
 		m_Model = new ISA_FC_FlightModel(m_Data);
 
 		for (int i = 0; i < m_Data.m_Gear.m_aWheels.Count(); i++)
@@ -374,6 +387,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			{
 				if (fitted.m_sId == "THR_IDLE")
 					m_State.m_bDetent = true;
+				if (fitted.m_sId == "FC_APU" && m_State.m_Twin)
+					m_State.m_Twin.m_bApuFitted = true;
 			}
 		}
 		s_aAll.Insert(this);
@@ -866,6 +881,11 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! The throttle over its stop: CUTOFF to IDLE and back. A running engine is shut down only with the lever at idle
 	void ThrottleDetent()
 	{
+		if (m_State.m_Twin)
+		{
+			m_State.m_Twin.Detent(m_State, m_Inputs.m_fThrottle);
+			return;
+		}
 		if (m_State.m_eEngine == ISA_FC_EEngineState.RUNNING)
 		{
 			if (m_Inputs.m_fThrottle < 0.05)
@@ -920,7 +940,12 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			Relocate(owner);
 
 		// parked, cold and nobody aboard: nothing to compute
-		if (!pilot && m_State.m_eEngine == ISA_FC_EEngineState.OFF && m_State.m_bOnGround && m_State.m_vVelocity.LengthSq() < 0.01)
+		// a canopy still on its way is not at rest: it would stop half open, or never start to move. A wreck's stays put
+		float canopy = 0;
+		if (m_Inputs.m_bCanopy)
+			canopy = 1;
+		bool canopyMoving = !m_State.m_bCrashed && Math.AbsFloat(m_State.m_fCanopy - canopy) > 0.001;
+		if (!pilot && !canopyMoving && m_State.m_eEngine == ISA_FC_EEngineState.OFF && m_State.m_bOnGround && m_State.m_vVelocity.LengthSq() < 0.01)
 			m_fStill += timeSlice;
 		else
 			m_fStill = 0;
@@ -933,6 +958,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 
 		vector before = m_State.m_vPosition;
 		SampleGround(owner, pilot);
+		if (m_State.m_bFolds)
+			FollowDeck(timeSlice);
 
 		m_fRest = Math.Min(m_fRest + timeSlice, LONGEST);
 		while (m_fRest >= ISA_FC_FlightModel.STEP)
@@ -991,9 +1018,37 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! How fast what she stands on moves where she stands, as the deck of a ship under way. Told from how far that place
+	//! went since the last frame, as a ship need not have a velocity of its own, and evened out over half a second
+	protected void FollowDeck(float timeSlice)
+	{
+		IEntity deck = null;
+		foreach (ISA_FC_Contact wheel : m_Environment.m_aWheels)
+		{
+			if (!wheel.m_bValid || !wheel.m_Under)
+				continue;
+			deck = wheel.m_Under.GetRootParent();
+			break;
+		}
+		vector moving = vector.Zero;
+		if (deck && deck == m_Deck && timeSlice > 0)
+			moving = (deck.CoordToParent(m_vOnDeck) - m_vDeckPoint) * (1 / timeSlice);
+		if (deck != m_Deck)
+			m_Environment.m_vDeckVelocity = vector.Zero;
+		for (int i = 0; i < 3; i++)
+			m_Environment.m_vDeckVelocity[i] = ISA_FC_Math.Lag(m_Environment.m_vDeckVelocity[i], moving[i], 0.5, timeSlice);
+		m_Deck = deck;
+		if (!deck)
+			return;
+		m_vDeckPoint = m_State.m_vPosition;
+		m_vOnDeck = deck.CoordToLocal(m_vDeckPoint);
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void Probe(BaseWorld world, array<IEntity> exclude, vector point, bool near, ISA_FC_Contact contact)
 	{
 		contact.m_bValid = false;
+		contact.m_Under = null;
 		if (!near)
 			return;
 
@@ -1010,6 +1065,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		contact.m_bValid = true;
 		contact.m_vPoint = trace.Start + (trace.End - trace.Start) * share;
 		contact.m_vNormal = trace.TraceNorm;
+		contact.m_Under = trace.TraceEnt;
 		if (contact.m_vNormal[1] < 0.3)
 			contact.m_vNormal = vector.Up;
 	}
@@ -1270,6 +1326,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 
 		if (m_TwinComponent && simulates)
 			m_TwinComponent.Send(server, m_Rpl.Id());
+		if (m_FoldComponent && simulates)
+			m_FoldComponent.Send(server, m_Rpl.Id(), m_Inputs, m_State);
 		vector rates = Vector(m_State.m_fPitchRate, m_State.m_fYawRate, m_State.m_fRollRate);
 		vector engine = Vector(m_Inputs.m_fThrottle, m_State.m_fRpm, m_State.m_fFuel);
 		array<int> frame = {};
@@ -1417,10 +1475,6 @@ class ISA_FC_AircraftComponent : ScriptComponent
 					if ((value & ISA_FC_FlightFrame.DECK_FRAME) != 0)
 						count = ISA_FC_FlightFrame.WORDS;
 				}
-				// the deck word announces the airframe's geometry after it
-				if (word == ISA_FC_FlightFrame.WORDS - 1 && count == ISA_FC_FlightFrame.WORDS
-					&& (value & ISA_FC_FlightFrame.GEOMETRY_FRAME) != 0)
-					count = ISA_FC_FlightFrame.GEOMETRY_WORDS;
 				frame.Insert(value);
 			}
 		}
@@ -1481,10 +1535,22 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! The weapons seen on their stations, with their racks
 	protected void ShowStores(IEntity owner)
 	{
-		m_bStoresDirty = false;
 		if (System.IsConsoleApp())
+		{
+			m_bStoresDirty = false;
 			return;
+		}
 		ISA_FC_CombatData combat = m_Data.m_Combat;
+		// a station on a moving part waits for the parts to be drawn. One whose number is no part of this aircraft does not
+		if (!m_Airframe && m_Data.m_aParts)
+		{
+			foreach (ISA_FC_StationData station : combat.m_aStations)
+			{
+				if (station.m_iPart >= 0 && station.m_iPart < m_Data.m_aParts.Count())
+					return;
+			}
+		}
+		m_bStoresDirty = false;
 		for (int i = 0; i < m_Loadout.m_aStores.Count(); i++)
 		{
 			if (i >= m_aHung.Count())
@@ -1535,9 +1601,20 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			ISA_FC_StationData spot = combat.m_aStations[i];
 			vector frame[4];
 			spot.Frame(frame);
+			// a station on a moving part, as a folding wing, hangs its stores on the part, which moves them with it
+			IEntity base = owner;
+			if (spot.m_iPart >= 0 && m_Airframe && m_Data.m_aParts && spot.m_iPart < m_Data.m_aParts.Count())
+			{
+				IEntity part = m_Airframe.Entity(spot.m_iPart);
+				if (part)
+				{
+					base = part;
+					frame[3] = frame[3] - m_Data.m_aParts[spot.m_iPart].m_vHinge;
+				}
+			}
 			IEntity root = null;
 			if (!mount.IsEmpty())
-				root = Mount(owner, owner, mount, frame);
+				root = Mount(owner, base, mount, frame);
 			vector place[4];
 			if (rack.IsEmpty())
 			{
@@ -1556,7 +1633,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 					{
 						vector aircraftSpace[4];
 						Math3D.MatrixMultiply4(frame, place, aircraftSpace);
-						root = Mount(owner, owner, model, aircraftSpace);
+						root = Mount(owner, base, model, aircraftSpace);
 					}
 				}
 				m_aHung[i] = root;
@@ -1572,7 +1649,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			else
 			{
 				Along(frame, place, foot);
-				carrier = Mount(owner, owner, rack, place);
+				carrier = Mount(owner, base, rack, place);
 			}
 			if (!root)
 				root = carrier;
@@ -1876,6 +1953,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			ISA_FC_Shot shot = new ISA_FC_Shot();
 			shot.m_iSerial = ISA_FC_Ordnance.NextSerial();
 			shot.m_Ammo = ammo;
+			shot.m_iRound = left + count - i;
 			shot.m_bAuthority = IsServer();
 			shot.m_Shooter = GetOwner();
 			shot.m_Pilot = GetPilot();

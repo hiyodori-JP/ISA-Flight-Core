@@ -102,6 +102,43 @@ class ISA_FC_TwinTests
 		Check(starboard.m_iEvents == 0, "listeners returning after shutdown");
 	}
 
+	//! Folding wings: what stops them, the deck of a moving ship, and what goes over the network
+	protected void CheckFold(ISA_FC_AircraftData data)
+	{
+		ISA_FC_FlightModel model = new ISA_FC_FlightModel(data);
+		ISA_FC_State s = new ISA_FC_State();
+		ISA_FC_Inputs input = new ISA_FC_Inputs();
+		s.m_fRpm = 0.7;
+		s.m_bOnGround = true;
+		input.m_bFold = true;
+		model.StepFold(s, input, vector.Zero, 1);
+		Check(s.m_fFold == 0, "wings that do not fold");
+		s.m_bFolds = true;
+		model.StepFold(s, input, vector.Zero, 1);
+		float part = s.m_fFold;
+		Check(part > 0 && part < 1, "folding");
+		s.m_vVelocity = Vector(3, 0, 12);
+		model.StepFold(s, input, vector.Zero, 1);
+		Check(s.m_fFold == part, "no folding under way");
+		model.StepFold(s, input, Vector(3, 0, 12.4), 1);
+		Check(s.m_fFold > part, "folding on the deck of a moving ship");
+		part = s.m_fFold;
+		s.m_fRpm = 0;
+		model.StepFold(s, input, s.m_vVelocity, 1);
+		Check(s.m_fFold == part, "no folding without pressure");
+		s.m_fRpm = 0.7;
+		s.m_bOnGround = false;
+		model.StepFold(s, input, s.m_vVelocity, 1);
+		Check(s.m_fFold == part, "no folding in the air");
+		s.m_fFold = 0.58;
+		int word = ISA_FC_WingFoldComponent.Word(input, s);
+		ISA_FC_State peer = new ISA_FC_State();
+		ISA_FC_Inputs controls = new ISA_FC_Inputs();
+		ISA_FC_WingFoldComponent.Restore(word, controls, peer);
+		Check(ISA_FC_WingFoldComponent.Valid(word) && controls.m_bFold && Math.AbsFloat(peer.m_fFold - 0.58) < 0.003, "fold carried mid-travel");
+		Check(!ISA_FC_WingFoldComponent.Valid(-1) && !ISA_FC_WingFoldComponent.Valid(512), "invalid fold refused");
+	}
+
 	protected void CheckFlight(ISA_FC_AircraftData data)
 	{
 		ISA_FC_State flight = new ISA_FC_State();
@@ -161,6 +198,55 @@ class ISA_FC_TwinTests
 		return Vector(state.m_vVelocity[2], state.m_fYawRate, 0);
 	}
 
+	//! APU, crank and throttle stop, with a change of pilots in the middle of the start
+	protected void CheckStart(ISA_FC_EngineData d, ISA_FC_JetEngine jet, float rho)
+	{
+		ISA_FC_State s = new ISA_FC_State();
+		ISA_FC_TwinSystems twin = new ISA_FC_TwinSystems();
+		s.m_Twin = twin;
+		s.m_fFuel = 1000;
+		s.m_bDetent = true;
+		twin.m_bApuFitted = true;
+		twin.m_fIdleRpm = d.m_fIdleRpm;
+		twin.Worked(s, "FC_CRANK", 2);
+		Check(twin.m_Right.m_eEngine == ISA_FC_EEngineState.OFF, "no crank without the APU");
+		twin.Worked(s, "FC_APU", 1);
+		jet.Step(s, d, 0, rho, 0, 5);
+		Check(twin.ApuRunning() && !twin.ApuReady(), "APU coming up");
+		jet.Step(s, d, 0, rho, 0, 6);
+		Check(twin.ApuReady(), "APU ready");
+		twin.Worked(s, "FC_CRANK", 2);
+		jet.Step(s, d, 0, rho, 0, d.m_fStartTime + 1);
+		Check(twin.m_Right.m_eEngine == ISA_FC_EEngineState.STARTING, "cranked engine waits at the stop");
+		twin.Detent(s, 0);
+		ISA_FC_State other = new ISA_FC_State();
+		ISA_FC_TwinSystems next = new ISA_FC_TwinSystems();
+		other.m_Twin = next;
+		other.m_fFuel = 1000;
+		other.m_bDetent = true;
+		next.m_bApuFitted = true;
+		next.m_fIdleRpm = d.m_fIdleRpm;
+		Check(next.Read(twin.Settings(), twin.Channel(twin.m_Left), twin.Channel(twin.m_Right), twin.Instruments(), twin.Starting())
+			&& next.Starting() == twin.Starting() && next.ApuReady(), "start taken over");
+		jet.Step(other, d, 0, rho, 0, d.m_fStartTime + 1);
+		Check(next.m_Right.m_eEngine == ISA_FC_EEngineState.RUNNING, "start goes on with the next pilot");
+		next.Worked(other, "FC_CRANK", 0);
+		jet.Step(other, d, 0, rho, 0, d.m_fStartTime + 1);
+		Check(next.m_Left.m_eEngine == ISA_FC_EEngineState.RUNNING, "both running");
+		ISA_FC_Inputs input = new ISA_FC_Inputs();
+		next.SetThrottles(input, 0.08, 0);
+		next.Detent(other, input.m_fThrottle);
+		Check(next.m_Left.m_eEngine == ISA_FC_EEngineState.RUNNING && next.m_Right.m_eEngine == ISA_FC_EEngineState.RUNNING, "one lever forward keeps both running");
+		next.SetThrottles(input, 0, 0);
+		jet.Step(other, d, 0, rho, 0, 61);
+		jet.Step(other, d, 0, rho, 0, 5);
+		Check(!next.ApuRunning(), "APU off by itself");
+		next.Detent(other, 0);
+		Check(other.m_eEngine == ISA_FC_EEngineState.OFF, "both cut off");
+		int before = next.Starting();
+		Check(!next.Read(next.Settings(), vector.Zero, vector.Zero, vector.Zero, -1) && next.Starting() == before, "invalid start refused");
+	}
+
 	protected void CheckFlightFrame(ISA_FC_Inputs input, ISA_FC_State s)
 	{
 		ISA_FC_State peer = new ISA_FC_State();
@@ -177,12 +263,8 @@ class ISA_FC_TwinTests
 		s.m_fProbe = 0.62;
 		s.m_fAfterburner = 0.91;
 		s.m_fNozzlePosition = 0.37;
-		s.m_fFold = 0.58;
-		input.m_bFold = true;
 		ISA_FC_FlightFrame.Pack(frame, 17, input, s);
-		Check(frame.Count() == ISA_FC_FlightFrame.GEOMETRY_WORDS && frame[0] == 17 && ISA_FC_FlightFrame.Restore(frame, controls, peer), "flight frame");
-		Check(Math.AbsFloat(peer.m_fFold - 0.58) < 0.002 && controls.m_bFold, "folding wings mid-travel and order");
-		input.m_bFold = false;
+		Check(frame.Count() == ISA_FC_FlightFrame.WORDS && frame[0] == 17 && ISA_FC_FlightFrame.Restore(frame, controls, peer), "flight frame");
 		Check(Math.AbsFloat(ISA_FC_Engine.Nozzle(peer, 0.6) - 0.37) < 0.00001, "single engine mid-travel");
 		Check(Math.AbsFloat(peer.m_fSpeed - s.m_fSpeed) < 0.011 && Math.AbsFloat(peer.m_fIndicated - s.m_fIndicated) < 0.011
 			&& Math.AbsFloat(peer.m_fMach - s.m_fMach) < 0.00006, "airspeed indications");
@@ -210,9 +292,6 @@ class ISA_FC_TwinTests
 		ISA_FC_FlightFrame.Restore(frame, controls, peer);
 		Check(Math.AbsFloat(peer.m_Twin.m_Left.m_fNozzlePosition - 0.31) < 0.00001
 			&& peer.m_Twin.m_Right.m_fNozzlePosition == 1, "independent nozzle positions");
-		frame.Resize(ISA_FC_FlightFrame.WORDS);
-		peer.m_fFold = 0.25;
-		Check(ISA_FC_FlightFrame.Restore(frame, controls, peer) && peer.m_fFold == 0.25, "previous frame leaves the wings as they are");
 		frame.Resize(ISA_FC_FlightFrame.INSTRUMENT_WORDS);
 		Check(ISA_FC_FlightFrame.Restore(frame, controls, peer) && peer.m_fNozzlePosition < 0
 			&& peer.m_Twin.m_Left.m_fNozzlePosition < 0 && peer.m_Twin.m_Right.m_fNozzlePosition < 0,
@@ -424,6 +503,7 @@ class ISA_FC_TwinTests
 		Check(peer.Settings() == twin.Settings() && peer.m_Right.m_fStartTimer == twin.m_Right.m_fStartTimer && peer.m_Right.m_eEngine == ISA_FC_EEngineState.STARTING, "restart snapshot");
 		Check(peer.m_fCabinFeet == twin.m_fCabinFeet && peer.m_Left.m_fFuelRate == twin.m_Left.m_fFuelRate && peer.Pressure(false) == twin.Pressure(false), "instrument snapshot");
 		Check(!peer.Read(-1, vector.Zero, vector.Zero, vector.Zero) && !peer.Read(0, Vector(4, 0, 0), vector.Zero, vector.Zero) && peer.Settings() == twin.Settings(), "invalid snapshot unchanged");
+		CheckStart(d, jet, rho);
 		twin.ToggleBoth(s);
 		Check(twin.m_Right.m_eEngine == ISA_FC_EEngineState.OFF && twin.m_Left.m_eEngine == ISA_FC_EEngineState.RUNNING, "paired shutdown cuts right first");
 		jet.Step(s, d, 0, rho, 0, d.m_fShutdownTime + dt);
@@ -455,6 +535,7 @@ class ISA_FC_TwinTests
 		Check(empty == 0 && s.m_fFuel == 0 && s.m_eEngine == ISA_FC_EEngineState.OFF && s.m_fFuelRate == 0, "fuel exhausted");
 		CheckControls(data);
 		CheckFlight(data);
+		CheckFold(data);
 		CheckSound(d);
 		PrintFormat("ISA_FC_TWIN %1 checks=%2 failed=%3", data.m_sName, m_iChecks, m_iFailures);
 	}

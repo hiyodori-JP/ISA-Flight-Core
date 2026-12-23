@@ -7,7 +7,8 @@ enum ISA_FC_EWeapon
 	RADAR_MISSILE,
 	BOMB,
 	MAVERICK,          // air to ground, optical or laser
-	HARM               // anti radiation
+	HARM,              // anti radiation
+	ROCKET             // unguided, fired along the nose from a pod, aimed with the CCIP pipper
 }
 
 enum ISA_FC_ESeeker
@@ -99,6 +100,8 @@ class ISA_FC_WeaponData
 	float m_fBlastRadius;
 	[Attribute("1", desc: "Charges of the game set off at the burst, each that of a TM-62", category: "Warhead")]
 	int m_iCharges;
+	[Attribute(desc: "A warhead of the game set off at the burst in place of the charges, e.g. a rocket's", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Warhead")]
+	ResourceName m_sWarhead;
 
 	bool IsAirToAir()
 	{
@@ -155,6 +158,10 @@ class ISA_FC_AmmoData
 	float m_fDrag;
 	[Attribute("12", desc: "Damage of one hit")]
 	float m_fDamage;
+	[Attribute(desc: "Explosive round: a warhead prefab of the game with a trigger, set off where the round strikes, the ground too. Empty: solid shot", uiwidget: UIWidgets.ResourceNamePicker, params: "et")]
+	ResourceName m_sWarhead;
+	[Attribute("1", desc: "Only every this many rounds of the aircraft's gun sets off the warhead, to spare the server in long bursts")]
+	int m_iWarheadEvery;
 }
 
 [BaseContainerProps(configRoot: true)]
@@ -253,6 +260,8 @@ class ISA_FC_StationData
 	string m_sAllowed;
 	[Attribute("0 1.2 0", desc: "Where a weapon leaves from, from the origin of the entity [m]")]
 	vector m_vPosition;
+	[Attribute("-1", desc: "Moving part the station is on, by its place in the list of parts: what hangs there moves with it, as on a folding wing. Only what is seen: weapons still leave from m_vPosition. -1, no such part, or a part without a model: the airframe itself", category: "Mount")]
+	int m_iPart;
 	[Attribute(desc: "Launcher rail drawn at the station's point while an air to air missile is on it. Empty: none, or the station has its own", uiwidget: UIWidgets.ResourceNamePicker, params: "et", category: "Mount")]
 	ResourceName m_sRail;
 	[Attribute("0 0 0", desc: "Where an air to air missile touches its rail, from the station's point [m]", category: "Mount")]
@@ -269,19 +278,36 @@ class ISA_FC_StationData
 	float m_fPylonContact;
 	[Attribute("0", desc: "How far the station leans outboard about the fore and aft line: its stores hang square to the skin there [deg]", category: "Mount")]
 	float m_fCant;
+	[Attribute("0", desc: "How far the station's nose turns outboard about the up line, as pylons toed out on a wing: all its stores point along it [deg]", category: "Mount")]
+	float m_fToe;
 
-	//! The station's own frame: x right, y up, z forward, turned outboard by its cant
+	//! The station's own frame: x right, y up, z forward, leaned outboard by its cant, its nose turned outboard by
+	//! its toe
 	void Frame(out vector mat[4])
 	{
 		Math3D.MatrixIdentity4(mat);
 		float a = m_fCant * Math.DEG2RAD;
+		float t = m_fToe * Math.DEG2RAD;
 		if (m_vPosition[0] < 0)
+		{
 			a = -a;
+			t = -t;
+		}
 		float c = Math.Cos(a);
 		float s = Math.Sin(a);
 		mat[0] = Vector(c, s, 0);
 		mat[1] = Vector(-s, c, 0);
 		mat[3] = m_vPosition;
+		if (t == 0)
+			return;
+		// turned about the up line: forward swings outboard
+		float ct = Math.Cos(t);
+		float st = Math.Sin(t);
+		for (int i = 0; i < 3; i++)
+		{
+			vector v = mat[i];
+			mat[i] = Vector(v[0] * ct + v[2] * st, v[1], v[2] * ct - v[0] * st);
+		}
 	}
 
 	//! A place given from the station's point, in the aircraft's own space

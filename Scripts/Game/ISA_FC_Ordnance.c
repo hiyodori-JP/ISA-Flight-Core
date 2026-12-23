@@ -13,6 +13,7 @@ class ISA_FC_Shot
 	vector m_vVelocity;
 	float m_fTime;
 	float m_fDelay;                    // gun round: waiting for its turn at the muzzle
+	int m_iRound;                      // gun round: its number in the magazine of its own aircraft, counting down
 	RplId m_Target = RplId.Invalid();
 	vector m_vAim;                     // where the target is thought to be
 	vector m_vAimVelocity;
@@ -292,6 +293,47 @@ class ISA_FC_Ordnance
 				time -= dt * (1 - share);
 				return true;
 			}
+		}
+		point = position;
+		return false;
+	}
+
+	//! Where a rocket let go now would hit, flown as Fly flies one without a target
+	//! \param position its place on the station, \param velocity as it leaves the station
+	//! \return false if it meets no ground within the time, or is spent and slow before
+	static bool RocketImpact(BaseWorld world, ISA_FC_WeaponData weapon, vector position, vector velocity, float longest,
+		out vector point, out float time)
+	{
+		time = 0;
+		longest = Math.Min(longest, weapon.m_fBattery);
+		float burning = weapon.m_fBoostTime + weapon.m_fSustainTime;
+		while (time < longest)
+		{
+			// the motor in the steps of the real one, the rest coarser
+			float dt = 0.05;
+			if (time < burning)
+				dt = STEP;
+			vector before = position;
+			time += dt;
+			float speed = Math.Max(1, velocity.Length());
+			float thrust, mass;
+			Motor(weapon, time, thrust, mass);
+			thrust *= ISA_FC_Math.Nozzle(ISA_FC_Math.AboveSea(position[1]));
+			float along = thrust / mass - DragOf(weapon, speed, position[1], mass);
+			vector change = velocity * (along / speed) + Vector(0, -ISA_FC_Math.GRAVITY, 0);
+			position = position + velocity * dt + change * (0.5 * dt * dt);
+			velocity = velocity + change * dt;
+			float surface = ISA_FC_Sensor.Surface(world, position);
+			if (position[1] <= surface)
+			{
+				float above = before[1] - ISA_FC_Sensor.Surface(world, before);
+				float share = Math.Clamp(above / Math.Max(0.01, above + surface - position[1]), 0, 1);
+				point = before + (position - before) * share;
+				time -= dt * (1 - share);
+				return true;
+			}
+			if (time > burning + 3 && speed < Slowest(weapon))
+				break;
 		}
 		point = position;
 		return false;
@@ -863,19 +905,24 @@ class ISA_FC_Ordnance
 		if (shot.m_bAuthority)
 		{
 			if (shot.m_Ammo)
-				Strike(shot, struck, point);
+				Strike(world, shot, struck, point);
 			else
 				Explode(world, shot, point);
 		}
 		Finish(shot);
 	}
 
-	//! One gun round into something
-	protected static void Strike(ISA_FC_Shot shot, IEntity struck, vector point)
+	//! One gun round into something, or into the ground. An explosive round also bursts there.
+	protected static void Strike(BaseWorld world, ISA_FC_Shot shot, IEntity struck, vector point)
 	{
-		if (!struck)
+		if (struck)
+			Hurt(shot, struck, point, shot.m_Ammo.m_fDamage, EDamageType.KINETIC);
+		ISA_FC_AmmoData ammo = shot.m_Ammo;
+		if (ammo.m_sWarhead.IsEmpty())
 			return;
-		Hurt(shot, struck, point, shot.m_Ammo.m_fDamage, EDamageType.KINETIC);
+		int every = Math.Max(1, ammo.m_iWarheadEvery);
+		if (shot.m_iRound % every == 0)
+			SetOff(world, ammo.m_sWarhead, point, shot.m_vVelocity);
 	}
 
 	protected static void Hurt(ISA_FC_Shot shot, IEntity struck, vector point, float damage, EDamageType kind)
@@ -907,11 +954,45 @@ class ISA_FC_Ordnance
 		manager.HandleDamage(context);
 	}
 
+	//! A prefab of the game with a trigger, set off where the shot ends, facing the way it flew. \return false if it
+	//! cannot be, so that the charges stand in
+	protected static bool SetOff(BaseWorld world, ResourceName prefab, vector point, vector velocity)
+	{
+		Resource resource = Resource.Load(prefab);
+		if (!resource || !resource.IsValid())
+			return false;
+		EntitySpawnParams params = new EntitySpawnParams();
+		params.TransformMode = ETransformMode.WORLD;
+		vector ahead = velocity.Normalized();
+		if (ahead.LengthSq() < 0.5)
+			ahead = -vector.Up;
+		vector upward = vector.Up;
+		if (Math.AbsFloat(ahead[1]) > 0.99)
+			upward = vector.Forward;
+		vector mat[4];
+		Math3D.DirectionAndUpMatrix(ahead, upward, mat);
+		// just short of where it struck, so that it bursts on this side of the surface
+		mat[3] = point - ahead * 0.2;
+		params.Transform = mat;
+		IEntity warhead = GetGame().SpawnEntityPrefab(resource, world, params);
+		if (!warhead)
+			return false;
+		BaseTriggerComponent trigger = BaseTriggerComponent.Cast(warhead.FindComponent(BaseTriggerComponent));
+		if (!trigger)
+		{
+			SCR_EntityHelper.DeleteEntityAndChildren(warhead);
+			return false;
+		}
+		trigger.SetLive();
+		trigger.OnUserTrigger(warhead);
+		return true;
+	}
+
 	protected static void Explode(BaseWorld world, ISA_FC_Shot shot, vector point)
 	{
 		ISA_FC_WeaponData weapon = shot.m_Weapon;
 		bool armOnDelay = weapon.m_eKind == ISA_FC_EWeapon.BOMB || weapon.m_eKind == ISA_FC_EWeapon.IR_MISSILE
-			|| weapon.m_eKind == ISA_FC_EWeapon.RADAR_MISSILE;
+			|| weapon.m_eKind == ISA_FC_EWeapon.RADAR_MISSILE || weapon.m_eKind == ISA_FC_EWeapon.ROCKET;
 		bool dud = armOnDelay && shot.m_fTime < weapon.m_fArmTime;
 		ISA_FC_AircraftComponent from;
 		if (shot.m_Shooter)
@@ -948,7 +1029,9 @@ class ISA_FC_Ordnance
 				radar.Destroy();
 		}
 
-		// the game's own explosion does the rest
+		// the game's own explosion does the rest: the weapon's own warhead of the game, else the charges
+		if (!weapon.m_sWarhead.IsEmpty() && SetOff(world, weapon.m_sWarhead, point, shot.m_vVelocity))
+			return;
 		Resource resource = Resource.Load(CHARGE);
 		if (!resource || !resource.IsValid())
 			return;

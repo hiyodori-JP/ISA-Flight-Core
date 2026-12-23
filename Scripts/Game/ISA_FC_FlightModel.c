@@ -56,6 +56,7 @@ class ISA_FC_FlightModel
 	{
 		float mass = Mass(state);
 		StepSystems(state, inputs, dt);
+		StepFold(state, inputs, environment.m_vDeckVelocity, dt);
 
 		ISA_FC_Math.s_fSeaLevel = environment.m_fSeaLevel;
 		float density, soundSpeed, staticPressure, temperature;
@@ -181,6 +182,21 @@ class ISA_FC_FlightModel
 	}
 
 	//------------------------------------------------------------------------------------------------
+	//! Folding wings move as ordered only on the wheels, standing still on the ground or on the deck of a ship under way,
+	//! with hydraulic pressure. Else they stay put
+	void StepFold(ISA_FC_State state, ISA_FC_Inputs inputs, vector deck, float dt)
+	{
+		if (!state.m_bFolds || state.m_bCrashed || !state.m_bOnGround || !state.Hydraulics())
+			return;
+		if ((state.m_vVelocity - deck).LengthSq() >= 1)
+			return;
+		float fold = 0;
+		if (inputs.m_bFold)
+			fold = 1;
+		state.m_fFold = ISA_FC_Math.Approach(state.m_fFold, fold, dt / Math.Max(1, m_Data.m_Aero.m_fFoldTime));
+	}
+
+	//------------------------------------------------------------------------------------------------
 	//! Gear, flaps and airbrake move
 	protected void StepSystems(ISA_FC_State state, ISA_FC_Inputs inputs, float dt)
 	{
@@ -219,16 +235,6 @@ class ISA_FC_FlightModel
 		if (inputs.m_bCanopy && state.m_bOnGround && !state.m_bCrashed && state.m_vVelocity.LengthSq() < 15 * 15)
 			canopy = 1;
 		state.m_fCanopy = ISA_FC_Math.Approach(state.m_fCanopy, canopy, dt * 0.2);
-
-		// folding wings move as ordered only standing still on the ground with hydraulic pressure; else they stay put
-		ISA_FC_AeroData aero = m_Data.m_Aero;
-		if (aero.m_bWingFold && state.m_bOnGround && state.m_vVelocity.LengthSq() < 1 && state.Hydraulics())
-		{
-			float fold = 0;
-			if (inputs.m_bFold)
-				fold = 1;
-			state.m_fFold = ISA_FC_Math.Approach(state.m_fFold, fold, dt / Math.Max(1, aero.m_fFoldTime));
-		}
 
 		// without hydraulic pressure the surfaces stay where they were left
 		if (state.Hydraulics())

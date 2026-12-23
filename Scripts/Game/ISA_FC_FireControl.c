@@ -98,6 +98,15 @@ class ISA_FC_FireControl
 	protected bool m_bPickleDown;
 
 	// what the sights show
+	protected static const float ROCKET_INTERVAL = 0.12;   // [s] between rockets while the button is held
+	protected float m_fRocketWait;
+	protected static const float ROCKET_SOLVE = 0.1;       // [s] between looks for where the next one would hit
+	protected float m_fRocketSolve;
+	protected int m_iRocketStation = -1;                   // the station the last look was for
+	protected vector m_vRocketFrom;                        // where the aircraft was then
+	protected bool m_bRocketHit;
+	protected vector m_vRocketHit;
+	protected float m_fRocketTime;
 	bool m_bImpact;                      // CCIP and strafe: where it would come down
 	vector m_vImpact;
 	float m_fImpactTime;
@@ -188,6 +197,12 @@ class ISA_FC_FireControl
 	bool Maverick()
 	{
 		return Selected(ISA_FC_EWeapon.MAVERICK);
+	}
+
+	//! Rockets: fired along the nose, each press one, held a stream
+	bool Rockets()
+	{
+		return Selected(ISA_FC_EWeapon.ROCKET);
 	}
 
 	//! The PWR button of the stores page, for the missile selected
@@ -930,6 +945,16 @@ class ISA_FC_FireControl
 			Launch(state);
 		if (picked && (Maverick() || Harm()) && loadout.Count(m_Combat, m_sGround) > 0)
 			LaunchGround();
+		if (Rockets() && loadout.Count(m_Combat, m_sGround) > 0)
+		{
+			m_fRocketWait -= dt;
+			if (picked || pickle && m_fRocketWait <= 0)
+			{
+				m_Plane.RequestLaunch(m_sGround, RplId.Invalid(), vector.Zero);
+				m_fRocketWait = ROCKET_INTERVAL;
+			}
+			return;
+		}
 		if (!Bombs() || loadout.Count(m_Combat, m_sGround) == 0)
 			return;
 		ISA_FC_WeaponData bomb = m_Combat.m_Arsenal.Weapon(m_sGround);
@@ -1369,6 +1394,12 @@ class ISA_FC_FireControl
 		float previous = m_fToRelease;
 		m_fToRelease = -1;
 		m_bInZone = false;
+		if (Rockets() && !state.m_bOnGround)
+		{
+			Rocketsight(state, world, dt);
+			return;
+		}
+		m_iRocketStation = -1;
 		if (!Bombs() || state.m_bOnGround)
 			return;
 		ISA_FC_WeaponData bomb = m_Combat.m_Arsenal.Weapon(m_sGround);
@@ -1418,6 +1449,39 @@ class ISA_FC_FireControl
 			m_fToRelease = m_fAlong / speed;
 		else if (before > 0 && previous >= 0)
 			m_fToRelease = 0;
+	}
+
+	//! Where the next rocket would hit. Looked for ten times a second, and carried along with the aircraft in between
+	protected void Rocketsight(ISA_FC_State state, BaseWorld world, float dt)
+	{
+		ISA_FC_Loadout loadout = m_Plane.GetLoadout();
+		int station = -1;
+		if (loadout.Count(m_Combat, m_sGround) > 0)
+			station = loadout.NextStation(m_Combat, m_sGround);
+		ISA_FC_WeaponData rocket = m_Combat.m_Arsenal.Weapon(m_sGround);
+		if (station < 0 || !rocket)
+		{
+			m_iRocketStation = -1;
+			return;
+		}
+		m_fRocketSolve -= dt;
+		if (station != m_iRocketStation || m_fRocketSolve <= 0)
+		{
+			m_iRocketStation = station;
+			m_fRocketSolve = ROCKET_SOLVE;
+			m_vRocketFrom = state.m_vPosition;
+			// from the place on the station the next one leaves, as ISA_FC_AircraftComponent.Launched lets it go
+			ISA_FC_StationData spot = m_Combat.m_aStations[station];
+			vector from = spot.m_vPosition - m_Plane.GetData().m_Mass.m_vCentreOfGravity
+				+ spot.Canted(loadout.HangPoint(m_Combat, station, loadout.m_aLeft[station] - 1));
+			m_bRocketHit = ISA_FC_Ordnance.RocketImpact(world, rocket, state.m_vPosition + state.Turned(from),
+				state.m_vVelocity + state.m_vForward * 15, 30, m_vRocketHit, m_fRocketTime);
+		}
+		vector gone = state.m_vPosition - m_vRocketFrom;
+		gone[1] = 0;
+		m_bImpact = m_bRocketHit;
+		m_vImpact = m_vRocketHit + gone;
+		m_fImpactTime = m_fRocketTime;
 	}
 
 	protected void Gunsight(ISA_FC_State state, BaseWorld world)
