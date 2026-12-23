@@ -442,6 +442,14 @@ class ISA_FC_Airframe
 		ISA_VC_Motion.SetLocal(entity, mat);
 	}
 
+	//! The model of a part as drawn, null if it has none
+	IEntity Entity(int index)
+	{
+		if (index < 0 || index >= m_aEntities.Count())
+			return null;
+		return m_aEntities[index];
+	}
+
 	//! Rodrigues. Written out so that the sense of rotation is the one of tools/gen_f16_model.py
 	protected vector Turned(vector v, vector k, float cosine, float sine)
 	{

@@ -1482,10 +1482,22 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! The weapons seen on their stations, with their racks
 	protected void ShowStores(IEntity owner)
 	{
-		m_bStoresDirty = false;
 		if (System.IsConsoleApp())
+		{
+			m_bStoresDirty = false;
 			return;
+		}
 		ISA_FC_CombatData combat = m_Data.m_Combat;
+		// a station on a moving part waits for the parts to be drawn. One whose number is no part of this aircraft does not
+		if (!m_Airframe && m_Data.m_aParts)
+		{
+			foreach (ISA_FC_StationData station : combat.m_aStations)
+			{
+				if (station.m_iPart >= 0 && station.m_iPart < m_Data.m_aParts.Count())
+					return;
+			}
+		}
+		m_bStoresDirty = false;
 		for (int i = 0; i < m_Loadout.m_aStores.Count(); i++)
 		{
 			if (i >= m_aHung.Count())
@@ -1536,9 +1548,20 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			ISA_FC_StationData spot = combat.m_aStations[i];
 			vector frame[4];
 			spot.Frame(frame);
+			// a station on a moving part, as a folding wing, hangs its stores on the part, which moves them with it
+			IEntity base = owner;
+			if (spot.m_iPart >= 0 && m_Airframe && m_Data.m_aParts && spot.m_iPart < m_Data.m_aParts.Count())
+			{
+				IEntity part = m_Airframe.Entity(spot.m_iPart);
+				if (part)
+				{
+					base = part;
+					frame[3] = frame[3] - m_Data.m_aParts[spot.m_iPart].m_vHinge;
+				}
+			}
 			IEntity root = null;
 			if (!mount.IsEmpty())
-				root = Mount(owner, owner, mount, frame);
+				root = Mount(owner, base, mount, frame);
 			vector place[4];
 			if (rack.IsEmpty())
 			{
@@ -1557,7 +1580,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 					{
 						vector aircraftSpace[4];
 						Math3D.MatrixMultiply4(frame, place, aircraftSpace);
-						root = Mount(owner, owner, model, aircraftSpace);
+						root = Mount(owner, base, model, aircraftSpace);
 					}
 				}
 				m_aHung[i] = root;
@@ -1573,7 +1596,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			else
 			{
 				Along(frame, place, foot);
-				carrier = Mount(owner, owner, rack, place);
+				carrier = Mount(owner, base, rack, place);
 			}
 			if (!root)
 				root = carrier;
