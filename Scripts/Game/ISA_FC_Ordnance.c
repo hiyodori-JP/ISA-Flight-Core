@@ -18,6 +18,7 @@ class ISA_FC_Shot
 	vector m_vAimVelocity;
 	bool m_bHasAim;
 	bool m_bActive;                    // radar missile, AARGM: on its own radar
+	float m_fSupportTime;               // last illumination report from the shooter
 	bool m_bDrifted;                   // HARM: its radar went quiet and it flies on from memory
 	bool m_bDone;
 	IEntity m_Body;                    // what is seen of it
@@ -33,6 +34,7 @@ class ISA_FC_Ordnance
 	protected static const float GUN_LIFE = 5;          // [s]
 	protected static const float BOMB_LIFE = 90;        // [s]
 	protected static const float PITBULL_NOTCH = 30;    // [m/s]
+	protected static const float SUPPORT_TIMEOUT = 0.8; // [s] stop guiding if the shooter falls silent
 	protected static const float WINGS_OUT = 0.6;       // [s] after release the folded wings spring out
 	protected static const float HEARD_NEAR = 5000;     // [m] HARM fired at a point: radars this close to it
 	protected static const ResourceName TRACER = "{D807332FCA58B894}Assets/Weapons/Ammo/Tracers/Tracer_red.xob";
@@ -204,7 +206,7 @@ class ISA_FC_Ordnance
 		float time = 0;
 		while (since + time < weapon.m_fBattery)
 		{
-			if (toActive < 0 && range <= weapon.m_fSeekerRange)
+			if (weapon.m_eRadarGuidance != ISA_FC_ERadarGuidance.SEMI_ACTIVE && toActive < 0 && range <= weapon.m_fSeekerRange)
 				toActive = time;
 			if (range <= 0)
 			{
@@ -331,7 +333,9 @@ class ISA_FC_Ordnance
 	//------------------------------------------------------------------------------------------------
 	static void Add(ISA_FC_Shot shot)
 	{
-		if (shot.m_Target != RplId.Invalid())
+		if (shot.m_Weapon && shot.m_Weapon.m_eRadarGuidance != ISA_FC_ERadarGuidance.DEFAULT)
+			shot.m_fSupportTime = ISA_FC_Sensor.Now();
+		else if (shot.m_Target != RplId.Invalid())
 		{
 			IEntity target = ISA_FC_Sensor.EntityOf(shot.m_Target);
 			if (target)
@@ -349,13 +353,49 @@ class ISA_FC_Ordnance
 		GetGame().GetCallqueue().CallLater(Tick, 0, true);
 	}
 
-	//! A copy on another machine: the server has seen it burst
-	static void Remove(int serial)
+	static bool MissileSupport(IEntity shooter, IEntity pilot, int serial, bool tracking, vector point, vector velocity)
 	{
 		foreach (ISA_FC_Shot shot : s_aShots)
 		{
-			if (shot.m_iSerial == serial)
+			if (shot.m_iSerial != serial || shot.m_Shooter != shooter || shot.m_bDone || shot.m_bActive || !shot.m_Weapon
+				|| shot.m_Target == RplId.Invalid() || (shot.m_bAuthority && shot.m_Pilot != pilot))
+				continue;
+			ISA_FC_ERadarGuidance guidance = shot.m_Weapon.m_eRadarGuidance;
+			if (guidance == ISA_FC_ERadarGuidance.DEFAULT)
+				return false;
+			if (!tracking)
+			{
+				if (guidance != ISA_FC_ERadarGuidance.SEMI_ACTIVE)
+					return false;
+				LoseIllumination(shot);
+			}
+			else
+			{
+				shot.m_vAim = point;
+				shot.m_vAimVelocity = velocity;
+				shot.m_fSupportTime = ISA_FC_Sensor.Now();
+			}
+			return true;
+		}
+		return false;
+	}
+
+	protected static void LoseIllumination(ISA_FC_Shot shot)
+	{
+		shot.m_Target = RplId.Invalid();
+		shot.m_bHasAim = false;
+	}
+
+	//! A copy on another machine: the server has seen it burst
+	static void Remove(IEntity shooter, int serial)
+	{
+		foreach (ISA_FC_Shot shot : s_aShots)
+		{
+			if (!shot.m_bAuthority && !shot.m_bDone && shot.m_Weapon && shot.m_Shooter == shooter && shot.m_iSerial == serial)
+			{
 				Finish(shot);
+				return;
+			}
 		}
 	}
 
@@ -454,22 +494,6 @@ class ISA_FC_Ordnance
 		else
 			Fly(world, shot, dt);
 
-		// a proximity fuze: the closest the two come during this step
-		if (shot.m_Weapon && shot.m_Weapon.m_fFuze > 0 && shot.m_bHasAim && shot.m_Target != RplId.Invalid()
-			&& shot.m_fTime > shot.m_Weapon.m_fArmTime)
-		{
-			vector then = before - (shot.m_vAim - shot.m_vAimVelocity * dt);
-			vector change = (shot.m_vPosition - shot.m_vAim) - then;
-			float share = 0;
-			if (change.LengthSq() > 0.0001)
-				share = Math.Clamp(-vector.Dot(then, change) / change.LengthSq(), 0, 1);
-			if ((then + change * share).Length() < shot.m_Weapon.m_fFuze && share < 1)
-			{
-				Burst(world, shot, before + (shot.m_vPosition - before) * share, null);
-				return;
-			}
-		}
-
 		TraceParam trace = new TraceParam();
 		trace.Start = before;
 		trace.End = shot.m_vPosition;
@@ -482,6 +506,24 @@ class ISA_FC_Ordnance
 			exclude.Insert(shot.m_Pilot);
 		trace.ExcludeArray = exclude;
 		float met = world.TraceMove(trace, null);
+
+		// The proximity event must occur before any contact found by the sweep.
+		if (shot.m_Weapon && shot.m_Weapon.m_fFuze > 0 && shot.m_bHasAim && shot.m_Target != RplId.Invalid()
+			&& (shot.m_Weapon.m_eRadarGuidance != ISA_FC_ERadarGuidance.TWS_ACTIVE || shot.m_bActive)
+			&& shot.m_fTime > shot.m_Weapon.m_fArmTime)
+		{
+			vector then = before - (shot.m_vAim - shot.m_vAimVelocity * dt);
+			vector change = (shot.m_vPosition - shot.m_vAim) - then;
+			float share = 0;
+			if (change.LengthSq() > 0.0001)
+				share = Math.Clamp(-vector.Dot(then, change) / change.LengthSq(), 0, 1);
+			if (share < met && (then + change * share).Length() < shot.m_Weapon.m_fFuze)
+			{
+				Burst(world, shot, before + (shot.m_vPosition - before) * share, null);
+				return;
+			}
+		}
+
 		if (met < 1)
 		{
 			Burst(world, shot, before + (shot.m_vPosition - before) * met, trace.TraceEnt);
@@ -642,16 +684,26 @@ class ISA_FC_Ordnance
 			SeekGround(world, shot);
 			return;
 		}
+		ISA_FC_ERadarGuidance guidance = shot.m_Weapon.m_eRadarGuidance;
+		if (guidance == ISA_FC_ERadarGuidance.SEMI_ACTIVE)
+		{
+			if (!shot.m_Shooter || ISA_FC_Sensor.Now() - shot.m_fSupportTime > SUPPORT_TIMEOUT)
+				LoseIllumination(shot);
+			return;
+		}
+		bool tws = guidance == ISA_FC_ERadarGuidance.TWS_ACTIVE;
 		if (shot.m_Target == RplId.Invalid())
 		{
 			// no target given: a radar missile shot ahead looks for one by itself, so does a heat seeker
-			if (shot.m_bAuthority && !shot.m_bHasAim && shot.m_fTime > shot.m_Weapon.m_fGuideDelay)
+			if (!tws && shot.m_bAuthority && !shot.m_bHasAim && shot.m_fTime > shot.m_Weapon.m_fGuideDelay)
 				Search(world, shot);
 			return;
 		}
 		IEntity target = ISA_FC_Sensor.EntityOf(shot.m_Target);
 		if (!target)
 		{
+			if (tws)
+				return;
 			ISA_FC_Target heard = ISA_FC_Contacts.Find(shot.m_Target);
 			if (heard)
 			{
@@ -665,6 +717,9 @@ class ISA_FC_Ordnance
 		vector velocity = ISA_FC_Sensor.VelocityOf(target);
 		vector way = centre - shot.m_vPosition;
 		float range = way.Length();
+		// Until the seeker can see the assigned target, TWS guidance uses only the supplied track.
+		if (tws && range >= shot.m_Weapon.m_fSeekerRange)
+			return;
 		float off = Math.Acos(Math.Clamp(vector.Dot(way.Normalized(), shot.m_vVelocity.Normalized()), -1, 1)) * Math.RAD2DEG;
 
 		bool sees;
@@ -674,7 +729,8 @@ class ISA_FC_Ordnance
 		}
 		else if (range < shot.m_Weapon.m_fSeekerRange)
 		{
-			shot.m_bActive = true;
+			if (!tws)
+				shot.m_bActive = true;
 			sees = off < shot.m_Weapon.m_fSeekerGimbal && ISA_FC_Sensor.GroundClear(world, shot.m_vPosition, centre);
 			// looking down on a target that does not close or open
 			vector sight = way.Normalized();
@@ -695,6 +751,8 @@ class ISA_FC_Ordnance
 		}
 		if (!sees)
 			return;
+		if (tws)
+			shot.m_bActive = true;
 		// a jammed radar is told the target is elsewhere, and now and then loses it; closer in it burns through
 		if (shot.m_bAuthority && shot.m_Weapon.m_eKind == ISA_FC_EWeapon.RADAR_MISSILE && ISA_FC_Ecm.Jams(target, shot.m_vPosition)
 			&& range > ISA_FC_Ecm.MISSILE_BURN)
@@ -911,7 +969,9 @@ class ISA_FC_Ordnance
 	protected static void Explode(BaseWorld world, ISA_FC_Shot shot, vector point)
 	{
 		ISA_FC_WeaponData weapon = shot.m_Weapon;
-		bool dud = weapon.m_eKind == ISA_FC_EWeapon.BOMB && shot.m_fTime < weapon.m_fArmTime;
+		bool armOnDelay = weapon.m_eKind == ISA_FC_EWeapon.BOMB || weapon.m_eKind == ISA_FC_EWeapon.IR_MISSILE
+			|| weapon.m_eKind == ISA_FC_EWeapon.RADAR_MISSILE;
+		bool dud = armOnDelay && shot.m_fTime < weapon.m_fArmTime;
 		ISA_FC_AircraftComponent from;
 		if (shot.m_Shooter)
 			from = ISA_FC_AircraftComponent.Cast(shot.m_Shooter.FindComponent(ISA_FC_AircraftComponent));

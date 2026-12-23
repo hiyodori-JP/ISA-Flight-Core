@@ -12,7 +12,7 @@ class ISA_FC_PilotController
 	protected static const string CONTEXT = "ISA_FC_FlightContext";
 	protected ISA_FC_AircraftComponent m_Plane;
 	protected Widget m_wRoot;
-	protected bool m_bPanels; // Insert toggles the optional screen overlay
+	protected bool m_bPanels; // optional screen overlay
 	protected ref ISA_FC_Cockpit m_Cockpit;
 	protected ref ISA_FC_Switches m_Switches;
 	protected ref ISA_FC_PanelBindings m_PanelBindings;
@@ -88,6 +88,7 @@ class ISA_FC_PilotController
 		input.AddActionListener("ISA_FC_Canopy", EActionTrigger.DOWN, OnCanopy);
 		input.AddActionListener("ISA_FC_Probe", EActionTrigger.DOWN, OnProbe);
 		input.AddActionListener("ISA_FC_Hud", EActionTrigger.DOWN, OnHud);
+		input.AddActionListener("ISA_FC_HudOpacity", EActionTrigger.DOWN, OnHudOpacity);
 		input.AddActionListener("ISA_FC_Cursor", EActionTrigger.DOWN, OnCursor);
 		input.AddActionListener("ISA_FC_Click", EActionTrigger.DOWN, OnClick);
 
@@ -105,7 +106,7 @@ class ISA_FC_PilotController
 		FrameSlot.SetOffsets(m_wRoot, 0, 0, 0, 0);
 
 		m_Avionics = m_Plane.GetAvionics();
-		m_Mfd = new ISA_FC_Mfd(m_wRoot, m_Plane.GetOwner().GetOrigin());
+		m_Mfd = new ISA_FC_Mfd(m_wRoot, m_Plane.GetOwner().GetOrigin(), m_Plane);
 		m_Mfd.SetAvionics(m_Avionics);
 		if (m_Plane.GetData().m_Cockpit)
 		{
@@ -144,7 +145,7 @@ class ISA_FC_PilotController
 		ISA_FC_CockpitData cockpit = m_Plane.GetData().m_Cockpit;
 		if (m_Plane.GetData().m_Hud.m_bShow)
 		{
-			m_Hud = new ISA_FC_Hud(m_Plane.GetData().m_Hud, m_Plane.GetData().m_Combat, m_wRoot);
+			m_Hud = new ISA_FC_Hud(m_Plane.GetData().m_Hud, m_Plane.GetData().m_Combat, m_wRoot, m_Plane);
 			if (cockpit && cockpit.m_bStrokeDisplays)
 				m_Hud.UseStrokeDisplay();
 		}
@@ -166,7 +167,7 @@ class ISA_FC_PilotController
 				m_Avionics.m_iStandbyTrim = m_Switches.State("FC_STBY_TRIM", 20) - 20;
 			}
 			// what the weapons do not remember is read off the switches
-			if (m_Weapons)
+			if (m_Weapons && m_Plane.GetData().HasClickableCockpit())
 			{
 				m_Weapons.m_bArm = m_Switches.State("MASTER_ARM", 1) == 2;
 				m_Weapons.m_bSimulate = m_Switches.State("MASTER_ARM", 1) == 0;
@@ -195,6 +196,7 @@ class ISA_FC_PilotController
 			input.RemoveActionListener("ISA_FC_Canopy", EActionTrigger.DOWN, OnCanopy);
 			input.RemoveActionListener("ISA_FC_Probe", EActionTrigger.DOWN, OnProbe);
 			input.RemoveActionListener("ISA_FC_Hud", EActionTrigger.DOWN, OnHud);
+			input.RemoveActionListener("ISA_FC_HudOpacity", EActionTrigger.DOWN, OnHudOpacity);
 			input.RemoveActionListener("ISA_FC_Cursor", EActionTrigger.DOWN, OnCursor);
 			input.RemoveActionListener("ISA_FC_Click", EActionTrigger.DOWN, OnClick);
 			input.RemoveActionListener("ISA_FC_MasterAA", EActionTrigger.DOWN, OnMasterAA);
@@ -273,18 +275,18 @@ class ISA_FC_PilotController
 			m_Warnings = new ISA_FC_Warnings(m_Plane, m_wRoot);
 		bool receiver = false;
 		// the receiver wants the aircraft's power and its own switch
-		if (m_Weapons)
+		if (m_Weapons || m_Avionics.m_bEcmToggle)
 			receiver = m_Avionics.m_bMain && (!m_Switches || m_Switches.State("RWR", 1) > 0);
 		ISA_FC_Threats.s_bOn = receiver;
 		if (m_Warnings)
 			m_Warnings.Update(m_Weapons, m_Avionics, receiver, Seated(), dt);
 
 		m_fRadarTell -= dt;
-		if (!m_Weapons || m_fRadarTell > 0)
+		if ((!m_Weapons && !m_Avionics.m_bEcmToggle) || m_fRadarTell > 0)
 			return;
 		// the jammer is heard of with the radar, even with the radar off
 		m_fRadarTell = 0.5;
-		bool on = !m_Weapons.m_bRadarOff && m_Plane.GetState().m_eEngine == ISA_FC_EEngineState.RUNNING
+		bool on = m_Weapons && !m_Weapons.m_bRadarOff && m_Plane.GetState().m_eEngine == ISA_FC_EEngineState.RUNNING
 			&& !m_Plane.GetState().m_bOnGround;
 		// a track while scanning does not set the other one's receiver off, a single target track does
 		RplId held = RplId.Invalid();
@@ -295,11 +297,7 @@ class ISA_FC_PilotController
 
 	protected bool Busy()
 	{
-		MenuManager menus = GetGame().GetMenuManager();
-		// the cockpit's own cursor leaves the keys with the aircraft
-		if (menus && (menus.IsAnyDialogOpen() || (menus.IsAnyMenuOpen() && !ISA_FC_CockpitMenu.CursorOut())))
-			return true;
-		return SCR_EditorManagerEntity.IsOpenedInstance();
+		return ISA_FC_SeatInput.MenuBlocks();
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -351,15 +349,27 @@ class ISA_FC_PilotController
 				lights |= ISA_FC_Lights.BEACON;
 			if ((all || master == 3) && LightSwitch("FORM", 1) > 0)
 				lights |= ISA_FC_Lights.FORMATION;
-			int land = LightSwitch("LIGHTS", 1);
-			if (tomcat)
+			int lightIndex = -1;
+			if (m_Switches)
+				lightIndex = m_Switches.Find("LIGHTS");
+			if (lightIndex < 0)
 			{
-				if (land > 0) lights |= ISA_FC_Lights.TAXI;
-			}
-			else if (land == 2)
+				// Aircraft without a LIGHTS switch use the landing beam whenever the gear is down.
 				lights |= ISA_FC_Lights.LANDING;
-			else if (land == 0)
-				lights |= ISA_FC_Lights.TAXI;
+			}
+			else
+			{
+				int land = LightSwitch("LIGHTS", 1);
+				if (m_Plane.GetData().m_Cockpit.m_aSwitches[lightIndex].m_iPositions <= 2)
+				{
+					// The F-14B's OFF/ON switch powers both beams in ON.
+					if (land > 0) lights |= ISA_FC_Lights.TAXI | ISA_FC_Lights.LANDING;
+				}
+				else if (land == 2)
+					lights |= ISA_FC_Lights.LANDING;
+				else if (land == 0)
+					lights |= ISA_FC_Lights.TAXI;
+			}
 		}
 		if (exterior) exterior.SetTailFlood(tailFlood);
 		m_Plane.SetLights(lights);
@@ -409,12 +419,24 @@ class ISA_FC_PilotController
 	void Update(float dt)
 	{
 		ISA_FC_Inputs inputs = m_Plane.GetInputs();
+		ISA_FC_State state = m_Plane.GetState();
+		bool keyboard = !m_Plane.GetData().HasClickableCockpit();
+		bool busy = Busy();
+		InputManager input = GetGame().GetInputManager();
+		if (keyboard && !busy && !m_Plane.SoloRear())
+		{
+			input.ActivateContext("ISA_FC_KeyboardAircraftContext");
+			if (input.GetActionTriggered("ISA_FC_MainPowerOff"))
+				SetKeyboardPower(false);
+			else if (input.GetActionTriggered("ISA_FC_MainPowerOn") || input.GetActionTriggered("ISA_FC_MainPowerBattery"))
+				SetKeyboardPower(true);
+		}
 		Helmet(dt);
 		Body(dt);
 		ISA_FC_DisplayStation station;
 		if (m_Cockpit) station = m_Cockpit.GetMfd().Station();
-		if (station && m_Plane.GetState().m_Twin && !m_Weapons && station.Screen(2))
-			station.DisplaySupply(m_Switches, m_Plane.GetState().m_Twin.MainPower());
+		if (station && state.m_Twin && station.Screen(2))
+			station.DisplaySupply(m_Switches, state.m_Twin.MainPower(state.m_bKeyboardPower));
 		m_Avionics.Update(m_Plane, m_Switches, m_Weapons, dt);
 		if (station)
 		{
@@ -435,7 +457,6 @@ class ISA_FC_PilotController
 		ISA_FC_Hud.s_bHelmet = m_Avionics.m_iHmcs > 0;
 		ISA_FC_Hud.s_fHelmetBright = m_Avionics.m_iHmcs / 3.0;
 		Lighting();
-		bool busy = Busy();
 		if (m_wRoot)
 			m_wRoot.SetVisible(!busy && !m_Plane.SoloRear());
 		if (busy)
@@ -454,14 +475,25 @@ class ISA_FC_PilotController
 			return;
 		}
 
-		InputManager input = GetGame().GetInputManager();
 		input.ActivateContext(CONTEXT);
+		if (!keyboard && !m_Plane.SoloRear())
+			input.ActivateContext("ISA_FC_ClickableCockpitContext");
+		if (CanSelectPilotWeapon(input))
+			input.ActivateContext("ISA_FC_PilotWeaponContext");
 		if (ISA_FC_SeatInput.InMotion(m_Plane.GetState()))
 			input.ActivateContext("ISA_FC_AirbrakeContext");
 		SeatKey(input);
+		if (keyboard && m_Switches && !m_Plane.SoloRear())
+		{
+			int step = m_Switches.KeyboardPanel(input);
+			int index = m_Switches.KeyboardControl();
+			if (step != 0)
+				PressAt(index, step);
+			UpdateJettison(index, input.GetActionValue("ISA_FC_PanelIncrease") > 0.5);
+		}
 		if (m_PanelBindings && !m_Plane.SoloRear())
 		{
-			if (m_Plane.GetState().m_Twin && !m_Weapons && m_Cockpit && station && station.Screen(2))
+			if (m_Plane.GetState().m_Twin && station && station.Screen(2))
 			{
 				station.UpdatePower(m_Avionics.m_bMfdPower, m_Plane.GetState(), m_Avionics);
 				ISA_FC_AeroData aero = m_Plane.GetData().m_Aero;
@@ -471,14 +503,20 @@ class ISA_FC_PilotController
 					m_Plane.GetState().SelectSweep(aero, input.GetActionTriggered("ISA_FC_SweepMode"),
 						input.GetActionValue("ISA_FC_SweepAft") - input.GetActionValue("ISA_FC_SweepForward"), dt);
 				}
-				station.TwinKeys(input, m_Switches, m_Plane, dt);
+				ISA_FC_Radar fireControl;
+				if (m_Weapons) fireControl = m_Weapons.m_Radar;
+				station.TwinKeys(input, m_Switches, m_Plane, dt, fireControl);
 				if (input.GetActionTriggered("ISA_FC_ApAttitude")) SelectPitchHold(0);
 				if (input.GetActionTriggered("ISA_FC_ApAltitude")) SelectPitchHold(2);
 				if (input.GetActionTriggered("ISA_FC_ApHeading")) m_Switches.Follow("ROLL_AP", 2);
 				if (input.GetActionTriggered("ISA_FC_ApBank")) m_Switches.Follow("ROLL_AP", 1);
 				if (input.GetActionTriggered("ISA_FC_ApNavigation")) m_Switches.Follow("ROLL_AP", 0);
-				if (input.GetActionTriggered("ISA_FC_MainPowerOn")) SetMainPower(2);
-				if (input.GetActionTriggered("ISA_FC_MainPowerOff")) SetMainPower(0);
+				if (!keyboard)
+				{
+					if (input.GetActionTriggered("ISA_FC_MainPowerOn")) SetMainPower(2);
+					if (input.GetActionTriggered("ISA_FC_MainPowerBattery")) SetMainPower(1);
+					if (input.GetActionTriggered("ISA_FC_MainPowerOff")) SetMainPower(0);
+				}
 			}
 			float bindingTime = ISA_FC_Sensor.Now();
 			foreach (ISA_FC_PanelBinding binding : m_PanelBindings.m_aEntries)
@@ -501,7 +539,7 @@ class ISA_FC_PilotController
 				}
 			}
 		}
-		// with Alt held the wheel zooms the view (ISA_FC_Camera): its context is taken here, early in the frame
+		// While moving the view, activate the wheel input for camera zoom early in the frame.
 		if (input.GetActionValue("ISA_FC_HeadMove") > 0.5)
 			input.ActivateContext("ISA_FC_CursorContext");
 		ISA_FC_ControlData control = m_Plane.GetData().m_Control;
@@ -530,8 +568,17 @@ class ISA_FC_PilotController
 		if (!m_Plane.SoloRear()) Clicks(input);
 		bool padRight = Pad(input, inputs);
 
+		if (m_Weapons && m_Plane.SoloRear())
+		{
+			m_Weapons.Update(dt, false, false);
+			return;
+		}
+		if ((m_Avionics.m_bEcmToggle || m_Weapons) && input.GetActionTriggered("ISA_FC_EcmToggle"))
+			m_Avionics.ToggleEcm(m_Switches, keyboard);
 		if (!m_Weapons)
 			return;
+		if (input.GetActionTriggered("ISA_FC_ScopeUp")) m_Weapons.m_Radar.StepScale(1);
+		if (input.GetActionTriggered("ISA_FC_ScopeDown")) m_Weapons.m_Radar.StepScale(-1);
 		float across = input.GetActionValue("ISA_FC_CursorRight") - input.GetActionValue("ISA_FC_CursorLeft");
 		float away = input.GetActionValue("ISA_FC_CursorUp") - input.GetActionValue("ISA_FC_CursorDown");
 		across = Math.Clamp(across + input.GetActionValue("ISA_FC_CursorAxisX"), -1, 1);
@@ -541,7 +588,6 @@ class ISA_FC_PilotController
 		{
 			across = input.GetActionValue("ISA_FC_PadRight") - input.GetActionValue("ISA_FC_PadLeft");
 			away = input.GetActionValue("ISA_FC_PadUp") - input.GetActionValue("ISA_FC_PadDown");
-			knob = input.GetActionValue("ISA_FC_YawRight") - input.GetActionValue("ISA_FC_YawLeft");
 		}
 		// the button held on the throttle's cursor switch: the mouse is that switch
 		s_bSlewing = m_sHeld == "THR_CURSOR";
@@ -559,10 +605,15 @@ class ISA_FC_PilotController
 		m_bTargetStep = step;
 		m_Weapons.TargetSwitch(step, dt);
 		bool trigger = input.GetActionValue("ISA_FC_Trigger") > 0.5;
-		if (!m_bTrigger && input.IsUsingMouseAndKeyboard() && (m_iHover >= 0 || ISA_FC_CockpitMenu.CursorOut()))
-			trigger = false;
+		if (input.IsUsingMouseAndKeyboard())
+		{
+			bool canTrigger = m_bTrigger || (m_iHover < 0 && !ISA_FC_CockpitMenu.CursorOut());
+			trigger = canTrigger && (trigger || input.GetActionValue("ISA_FC_Click") > 0.5);
+		}
+		if (keyboard)
+			trigger = trigger || input.GetActionValue("ISA_FC_KeyboardTrigger") > 0.5;
 		m_bTrigger = trigger;
-		m_Weapons.Update(dt, trigger, input.GetActionValue("ISA_FC_Release") > 0.5 && !m_bPadMod || m_sHeld == "STK_WPN");
+		m_Weapons.Update(dt, trigger, input.GetActionValue("ISA_FC_Release") > 0.5 || m_sHeld == "STK_WPN");
 
 		// CMS forward: once for each press
 		bool decoys = input.GetActionValue("ISA_FC_Decoys") > 0.5;
@@ -575,6 +626,7 @@ class ISA_FC_PilotController
 					m_Avionics.m_iCmds, m_Avionics.m_bShowChaff, m_Avionics.m_bShowFlare, held.m_iChaff, held.m_iFlares);
 		}
 		m_bDecoyDown = decoys;
+		if (keyboard || m_Avionics.m_bEcmToggle) return;
 		// CMS aft and right
 		bool aft = input.GetActionValue("ISA_FC_CmsAft") > 0.5;
 		if (aft && !m_bCmsAft)
@@ -768,11 +820,9 @@ class ISA_FC_PilotController
 		bool stick = PadPress(input, "ISA_FC_PadL3", 6);
 		if (m_bPadMod)
 		{
-			inputs.m_fYaw = 0;
-			m_fYawKey = 0;
-			if (cross)
+			if (cross && (!m_Weapons || !m_Plane.SoloRear()))
 				m_Avionics.Dispense(m_Switches);
-			if (circle && m_Weapons)
+			if (circle && m_Weapons && !m_Plane.SoloRear())
 				m_Weapons.StepWeapon();
 			if (stick)
 				OnRearm();
@@ -788,7 +838,7 @@ class ISA_FC_PilotController
 			if (right)
 				Press(1);
 		}
-		if (!m_Weapons)
+		if (!m_Weapons || m_Plane.SoloRear())
 			return false;
 		if (up)
 			m_Weapons.Designate();
@@ -803,17 +853,23 @@ class ISA_FC_PilotController
 	//! A left click steps the control under the pointer. The wheel selects the direction explicitly.
 	protected void Clicks(InputManager input)
 	{
-		if (!m_Switches || (m_iHover < 0 && !ISA_FC_CockpitMenu.CursorOut() && m_sHeld.IsEmpty()))
+		if (!m_Plane.GetData().HasClickableCockpit() || !m_Switches || (m_iHover < 0 && !ISA_FC_CockpitMenu.CursorOut() && m_sHeld.IsEmpty()))
 			return;
 		// the button comes in as a press (OnClick) while this is on
 		input.ActivateContext("ISA_FC_CursorContext");
-		Held(input.GetActionValue("ISA_FC_Hold") > 0.5 && !m_bPadMod);
+		bool down = input.GetActionValue("ISA_FC_Click") > 0.5 || input.GetActionValue("ISA_FC_Hold") > 0.5;
+		Held(down && !m_bPadMod);
 		// read as the game reads its own wheel: how far it has been turned since the last frame
-		// with Alt held the wheel moves the head (ISA_FC_Camera), not the knob under the cursor
+		// The view control directs the wheel to camera zoom instead of the knob under the cursor.
 		if (input.GetActionValue("ISA_FC_HeadMove") < 0.5)
 			Wheel(input.GetActionValue("ISA_FC_Wheel"));
-		// the emergency jettison wants the button held for a second
-		if (m_iHover < 0 || m_Switches.Id(m_iHover) != "JETTISON" || input.GetActionValue("ISA_FC_Hold") < 0.5)
+		UpdateJettison(m_iHover, down);
+	}
+
+	protected void UpdateJettison(int index, bool down)
+	{
+		// The emergency jettison wants the button held for a second.
+		if (index < 0 || m_Switches.Id(index) != "JETTISON" || !down)
 			m_fJettisonAt = -1;
 		else if (m_fJettisonAt == -1)
 			m_fJettisonAt = ISA_FC_Sensor.Now() + 1;
@@ -896,7 +952,7 @@ class ISA_FC_PilotController
 	//------------------------------------------------------------------------------------------------
 	protected void OnClick()
 	{
-		if (m_Plane.SoloRear() || m_bPadMod)
+		if (!m_Plane.GetData().HasClickableCockpit() || !Seated() || Busy() || m_Plane.SoloRear() || m_bPadMod)
 			return;
 		if (m_Switches && ISA_FC_CockpitMenu.CursorOut() && Seated())
 		{
@@ -928,6 +984,48 @@ class ISA_FC_PilotController
 		if (index >= 0 && delta != 0) PressAt(index, delta);
 		if (setting == 2 && m_Cockpit && m_Cockpit.GetMfd().Station())
 			m_Cockpit.GetMfd().Station().DisplaySupply(m_Switches, m_Plane.GetState().m_Twin.MainPower(), true);
+	}
+
+	protected void SetKeyboardPower(bool enabled)
+	{
+		if (enabled == m_Plane.GetState().m_bKeyboardPower)
+			return;
+		m_Plane.SetKeyboardPower(enabled);
+		if (m_Weapons)
+			m_Weapons.SetKeyboardPower(enabled);
+		if (!m_Switches)
+			return;
+		if (m_Plane.GetState().m_Twin)
+			m_Plane.GetState().m_Twin.Follow(m_Switches);
+		if (enabled)
+		{
+			m_Switches.Follow("MAIN_PWR", ISA_VC_Power.MAIN);
+			m_Switches.Follow("INS", 3);
+		}
+		else
+		{
+			m_Switches.Follow("MAIN_PWR", ISA_VC_Power.OFF);
+			m_Switches.Follow("INS", 0);
+		}
+		if (!enabled)
+			return;
+		m_Switches.Follow("MASTER", 1);
+		m_Switches.Follow("MMC", 1);
+		m_Switches.Follow("MFD", 1);
+		m_Switches.Follow("UFC", 1);
+		m_Switches.Follow("FCR", 1);
+		m_Switches.Follow("RF", 2);
+		m_Switches.Follow("ST_STA", 1);
+		m_Switches.Follow("R_HDPT", 1);
+		m_Switches.Follow("L_HDPT", 1);
+		m_Switches.Follow("RWR", 1);
+		m_Switches.Follow("RDR_ALT", 2);
+		m_Switches.Follow("MODE", ISA_FC_Avionics.CMDS_MAN);
+		m_Switches.Follow("PRGM", 1);
+		m_Switches.Follow("CH", 1);
+		m_Switches.Follow("FL", 1);
+		if (m_Cockpit && m_Cockpit.GetMfd().Station())
+			m_Cockpit.GetMfd().Station().DisplaySupply(m_Switches, true, true);
 	}
 
 	protected void PressAt(int index, int way)
@@ -1191,6 +1289,14 @@ class ISA_FC_PilotController
 			return;
 		FollowKeys();
 		m_iHover = -1;
+		if (!m_Plane.GetData().HasClickableCockpit())
+		{
+			int index = -1;
+			if (seated)
+				index = m_Switches.KeyboardControl();
+			m_Switches.Draw(index, false, 24, 120, true);
+			return;
+		}
 		float x;
 		float y;
 		bool cursor = ISA_FC_CockpitMenu.CursorOut();
@@ -1266,13 +1372,16 @@ class ISA_FC_PilotController
 		CameraBase camera = GetGame().GetCameraManager().CurrentCamera();
 		bool seat = m_Cockpit && camera && Seated();
 		bool inside = seat;
+		vector view[4];
+		if (camera)
+			world.GetCurrentCamera(view);
 		// where the eye is in the aircraft
 		vector eye;
-		if (camera && Eyes())
+		if (camera && Eyes() && s_bLook)
 		{
 			// the eye as told, put right by where the camera is found to be while standing still: the two are then of
 			// the same instant. Moving, the told eye with that correction is used
-			vector found = owner.CoordToLocal(camera.GetOrigin());
+			vector found = owner.CoordToLocal(view[3]);
 			if (state.m_vVelocity.LengthSq() < 4)
 			{
 				vector error = found - s_vEyeThere;
@@ -1287,7 +1396,7 @@ class ISA_FC_PilotController
 			}
 		}
 		else if (camera)
-			eye = owner.CoordToLocal(camera.GetOrigin());
+			eye = owner.CoordToLocal(view[3]);
 		// moving, the camera and the aircraft are not of the same instant: the switches are then put on the screen from
 		// the eye's own place in the aircraft. Standing, the game's own projection is exact
 		if (m_Switches)
@@ -1303,7 +1412,7 @@ class ISA_FC_PilotController
 			m_Hud.SetCombiner(null, vector.Zero);
 		Point(camera, seat);
 		if (m_Hud && camera)
-			m_Hud.Draw(state, world, camera.GetOrigin(), Math.Max(world.GetSurfaceY(origin[0], origin[2]), sea), sea, origin,
+			m_Hud.Draw(state, world, view[3], Math.Max(world.GetSurfaceY(origin[0], origin[2]), sea), sea, origin,
 				m_Weapons, m_Plane.GetLoadout(), m_Avionics, m_Plane.GetInputs().m_bGearDown);
 
 		if (inside)
@@ -1319,6 +1428,12 @@ class ISA_FC_PilotController
 	//------------------------------------------------------------------------------------------------
 	protected void OnEngine()
 	{
+		if (!m_Plane.GetData().HasClickableCockpit())
+		{
+			if (!Busy() && !m_Plane.SoloRear())
+				m_Plane.ToggleEngine(true);
+			return;
+		}
 		// the key is the start switch: a running engine is stopped with the throttle
 		if (m_Plane.GetState().m_bDetent && m_Plane.GetState().m_eEngine == ISA_FC_EEngineState.RUNNING)
 			return;
@@ -1369,98 +1484,123 @@ class ISA_FC_PilotController
 	//! Shows or hides the panels on the screen, seen from the cockpit or from outside
 	protected void OnHud()
 	{
-		if (Debug.KeyState(KeyCode.KC_LSHIFT) || Debug.KeyState(KeyCode.KC_RSHIFT))
-		{
-			ISA_FC_Mfd.NextOpacity();
-			return;
-		}
 		m_bPanels = !m_bPanels;
+	}
+
+	protected void OnHudOpacity()
+	{
+		ISA_FC_Mfd.NextOpacity();
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected void OnMasterAA()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.PressAA();
 	}
 
 	protected void OnMasterAG()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.PressAG();
 	}
 
 	protected void OnDogfight()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.PressOverride(ISA_FC_EMaster.DGFT);
 	}
 
 	protected void OnMissileOverride()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.PressOverride(ISA_FC_EMaster.MSL);
 	}
 
 	protected void OnMasterArm()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.ToggleArm();
+	}
+
+	protected bool CanSelectPilotWeapon(InputManager input)
+	{
+		if (!m_Weapons || m_Plane.SoloRear() || m_Plane.GetPilot() != SCR_PlayerController.GetLocalControlledEntity())
+			return false;
+		return !input.IsActionActive("CharacterNextFireMode") && !input.IsActionActive("CharacterNextMuzzle")
+			&& !input.IsActionActive("CharacterWeaponBipod") && !input.IsActionActive("VehicleNextWeapon")
+			&& !input.IsActionActive("TurretNextWeapon");
 	}
 
 	protected void OnWeaponStep()
 	{
-		m_Weapons.StepWeapon();
+		if (!Busy() && CanSelectPilotWeapon(GetGame().GetInputManager()))
+			m_Weapons.StepWeapon();
 	}
 
 	protected void OnSubMode()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.CycleSubMode();
 	}
 
 	protected void OnDesignate()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.Designate();
 	}
 
 	protected void OnReject()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.Reject();
 	}
 
 	protected void OnRadarMode()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.CycleSensorOrRadar();
 	}
 
 	protected void OnAzimuth()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.NarrowOrWiden();
 	}
 
 	protected void OnBars()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.BarsOrSpotTracker();
 	}
 
 	protected void OnLase()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.ToggleLaser();
 	}
 
 	protected void OnSoi()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.CycleSoi();
 	}
 
 	protected void OnSnowplow()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.ToggleSnowplow();
 	}
 
 	protected void OnPodStandby()
 	{
+		if (m_Plane.SoloRear()) return;
 		m_Weapons.TogglePodStandby();
 	}
 
 	protected void OnCursor()
 	{
-		if (m_Plane.SoloRear()) return;
+		if (m_Plane.SoloRear() || !m_Plane.GetData().HasClickableCockpit()) return;
 		CameraBase camera = GetGame().GetCameraManager().CurrentCamera();
 		if (ISA_FC_CockpitMenu.CursorOut() || (m_Switches && m_Cockpit && camera && Seated()))
 			ISA_FC_CockpitMenu.Toggle();
@@ -1468,6 +1608,7 @@ class ISA_FC_PilotController
 
 	protected void OnRearm()
 	{
+		if (m_Plane.SoloRear()) return;
 		ISA_FC_RearmMenu.Open(m_Plane);
 	}
 }

@@ -1,8 +1,6 @@
 //! The head up display of the cockpit, after that of the F-16 in its navigation mode.
 //!
-//! It is an instrument of the aircraft, not an overlay of the screen: everything is placed by angles from the nose, as
-//! on a collimated combining glass, and is projected into the view of the pilot. Looking aside, it stays where it is.
-//! The horizon, the pitch ladder and the flight path marker lie on what they mark outside.
+//! The screen canvas projects directional symbols from the camera eye and fixed instruments from the combining glass.
 //!
 //! HUD coordinates: degrees on a flat plane ahead, x to the right of the nose, y above it.
 class ISA_FC_Hud
@@ -11,7 +9,7 @@ class ISA_FC_Hud
 	protected static const int COLOUR = 0xFF40FF60;
 	protected static const float FEET = 3.28084;
 	protected static const float KNOTS = 1.94384;
-	protected static const float FAR = 1000;             // [m] where the symbols are projected from
+	protected static const float FAR = 1000;             // [m] a sample along the eye ray for the screen projector
 
 	// the glass
 	protected static const float GLASS_HALF = 10.5;
@@ -42,6 +40,7 @@ class ISA_FC_Hud
 
 	protected ref ISA_FC_HudData m_Data;
 	protected ref ISA_FC_CombatData m_Combat;
+	protected ISA_FC_AircraftComponent m_Plane;
 	protected WorkspaceWidget m_Workspace;
 	protected Widget m_wRoot;
 	protected Widget m_wCanvas;
@@ -57,11 +56,16 @@ class ISA_FC_Hud
 	protected vector m_vUp;
 	protected vector m_vForward;
 	protected float m_fPixels;       // per degree, in reference resolution
+	protected float m_fFixedPixels;
 	// clip window of the lines [HUD degrees]
 	protected float m_fLeft;
 	protected float m_fRight;
 	protected float m_fTop;
 	protected float m_fBottom;
+	protected float m_fClipLeft;
+	protected float m_fClipRight;
+	protected float m_fClipBottom;
+	protected float m_fClipTop;
 
 	protected ISA_FC_Avionics m_Avionics;
 	protected bool m_bLanding;
@@ -78,8 +82,10 @@ class ISA_FC_Hud
 	static float s_fHelmetBright = 1;                // the HMCS knob's brightness, 1/3 to 1
 	protected static const float HMCS_BLANK = 12;   // [deg] off the nose the helmet's symbols show: over the HUD they blank
 	protected float m_fFit = 1;      // the fixed layout in the cockpit: made smaller
+	protected float m_fShift;        // [HUD deg] lateral offset of that layout
 	protected float m_fRaise;        // [HUD deg] and moved up, to stay on the glass
-	protected bool m_bFit;           // drawing the fixed layout
+	protected bool m_bFit;           // using the design-eye layout
+	protected bool m_bFixed;         // projecting that layout on the glass itself
 	protected vector m_vScreenRight; // seen from outside: the screen's own across and up, about the nose
 	protected vector m_vScreenUp;
 	protected bool m_bRanged;        // a weapon has put its own range in the block at the right
@@ -90,12 +96,32 @@ class ISA_FC_Hud
 	protected float m_fSeenRight = 1000;
 	protected float m_fSeenBottom = -1000;
 	protected float m_fSeenTop = 1000;
+	protected ISA_FC_CockpitData m_CalibratedCockpit;
+	protected vector m_vDesignEye;
+	protected vector m_vLocalEye;
+	protected vector m_vDesignOffset;
+	protected float m_fHudFade = 1;
+	protected float m_fGlassTilt;
+	protected float m_fBottomZ;
+	protected float m_fTopZ;
+	protected float m_fDesignDepth;
+	protected float m_fSideLeft;
+	protected float m_fSideRight;
+	protected float m_fOpticalLeft;
+	protected float m_fOpticalRight;
+	protected float m_fOpticalBottom;
+	protected float m_fOpticalTop;
+	protected float m_fDesignLeft;
+	protected float m_fDesignRight;
+	protected float m_fDesignBottom;
+	protected float m_fDesignTop;
 
 	//------------------------------------------------------------------------------------------------
-	void ISA_FC_Hud(ISA_FC_HudData data, ISA_FC_CombatData combat, Widget parent)
+	void ISA_FC_Hud(ISA_FC_HudData data, ISA_FC_CombatData combat, Widget parent, ISA_FC_AircraftComponent plane = null)
 	{
 		m_Data = data;
 		m_Combat = combat;
+		m_Plane = plane;
 		m_Workspace = GetGame().GetWorkspace();
 		int flags = WidgetFlags.VISIBLE | WidgetFlags.IGNORE_CURSOR | WidgetFlags.NOFOCUS;
 		m_wRoot = m_Workspace.CreateWidget(WidgetType.FrameWidgetTypeID, flags, Color.FromInt(0xFFFFFFFF), 0, parent);
@@ -117,70 +143,130 @@ class ISA_FC_Hud
 	//! \param cockpit null outside \param eye of the view, in the aircraft's own frame
 	void SetCombiner(ISA_FC_CockpitData cockpit, vector eye)
 	{
-		m_bCombiner = false;
-		m_fCockpitSize = 1;
-		m_fSeenLeft = -1000;
-		m_fSeenRight = 1000;
-		m_fSeenBottom = -1000;
-		m_fSeenTop = 1000;
-		m_fFit = 1;
-		m_fRaise = 0;
-		if (!cockpit || cockpit.m_fHudZ - eye[2] < 0.1)
+		if (cockpit != m_CalibratedCockpit)
+			CalibrateCombiner(cockpit);
+		m_fHudFade = 1;
+		if (!m_bCombiner)
 			return;
-		m_bCombiner = true;
-		m_fCockpitSize = cockpit.m_fHudScale;
-		// the glass leans back: its edges are each seen at their own distance, from wherever the eye happens to be
-		float bottomZ = cockpit.m_fHudZ;
-		float topZ = cockpit.m_fHudZ;
-		if (cockpit.m_fHudBottomZ > 0)
-			bottomZ = cockpit.m_fHudBottomZ;
-		if (cockpit.m_fHudTopZ > 0)
-			topZ = cockpit.m_fHudTopZ;
-		float ahead = (bottomZ + topZ) * 0.5 - eye[2];
-		float degrees = Math.RAD2DEG / (m_Data.m_fScale * m_fCockpitSize);
-		m_fSeenLeft = Math.Atan2(-cockpit.m_fHudHalf - eye[0], ahead) * degrees;
-		m_fSeenRight = Math.Atan2(cockpit.m_fHudHalf - eye[0], ahead) * degrees;
-		m_fSeenBottom = Math.Atan2(cockpit.m_fHudBottom - eye[1], Math.Max(0.1, bottomZ - eye[2])) * degrees;
-		m_fSeenTop = Math.Atan2(cockpit.m_fHudTop - eye[1], Math.Max(0.1, topZ - eye[2])) * degrees;
-
-		// the glass shows less than the whole screen does: all of the tapes and figures must still be on it. They keep
-		// their places about the boresight, as on the F-16, and are moved only as far as needed to stay on the glass
-		float high = FIXED_TOP - FIXED_BOTTOM;
-		m_fFit = Math.Clamp(Math.Min((m_fSeenTop - m_fSeenBottom - 0.8) / high, (Math.Min(m_fSeenRight, -m_fSeenLeft) - 0.3) / FIXED_HALF), 0.35, 1);
-		if (m_Stroke)
+		m_vLocalEye = eye;
+		vector offset = eye - m_vDesignEye;
+		vector box = cockpit.m_vHudEyeBoxHalf;
+		float edge = 0;
+		for (int axis = 0; axis < 3; axis++)
 		{
-			// Centre the speed and altitude tapes, keeping both ends of the fixed layout on the glass.
-			float lowest = m_fSeenBottom + 0.4 - FIXED_BOTTOM * m_fFit;
-			float highest = m_fSeenTop - 0.4 - FIXED_TOP * m_fFit;
-			m_fRaise = Math.Max(lowest, Math.Min(highest, -TAPE_Y * m_fFit));
+			if (box[axis] > 0)
+				edge = Math.Max(edge, Math.AbsFloat(offset[axis]) / box[axis]);
+		}
+		m_fHudFade = Math.Clamp((1 - edge) * 4, 0, 1);
+
+		float bottom = m_fBottomZ - eye[2];
+		float top = m_fTopZ - eye[2];
+		float depth = GlassDepth(cockpit, eye);
+		if (bottom <= 0.05 || top <= 0.05 || depth <= 0.05)
+		{
+			m_fHudFade = 0;
 			return;
 		}
-		m_fRaise = Math.Max(0, m_fSeenBottom + 0.4 - FIXED_BOTTOM * m_fFit);
-		m_fRaise = Math.Min(m_fRaise, Math.Max(0, m_fSeenTop - 0.4 - FIXED_TOP * m_fFit));
+
+		// The corner rays bound the aperture. The sloping sides are clipped in ray coordinates as well.
+		float degrees = Math.RAD2DEG / m_fSize;
+		float centre = cockpit.m_fHudX - eye[0];
+		float left = centre - cockpit.m_fHudHalf;
+		float right = centre + cockpit.m_fHudHalf;
+		m_fSideLeft = left / depth;
+		m_fSideRight = right / depth;
+		m_fSeenLeft = Math.Max(m_fOpticalLeft, Math.Min(Math.Atan2(left, bottom), Math.Atan2(left, top)) * degrees);
+		m_fSeenRight = Math.Min(m_fOpticalRight, Math.Max(Math.Atan2(right, bottom), Math.Atan2(right, top)) * degrees);
+		m_fSeenBottom = Math.Max(m_fOpticalBottom, Math.Atan2(cockpit.m_fHudBottom - eye[1], bottom) * degrees);
+		m_fSeenTop = Math.Min(m_fOpticalTop, Math.Atan2(cockpit.m_fHudTop - eye[1], top) * degrees);
+		if (m_fSeenLeft >= m_fSeenRight || m_fSeenBottom >= m_fSeenTop)
+			m_fHudFade = 0;
+	}
+
+	protected float GlassDepth(ISA_FC_CockpitData cockpit, vector eye)
+	{
+		return m_fBottomZ - eye[2] + m_fGlassTilt * (eye[1] - cockpit.m_fHudBottom);
+	}
+
+	//! Calibrate the layout and optical field once when the cockpit changes.
+	protected void CalibrateCombiner(ISA_FC_CockpitData cockpit)
+	{
+		m_CalibratedCockpit = cockpit;
+		m_bCombiner = false;
+		m_fCockpitSize = 1;
+		m_fFit = 1;
+		m_fShift = 0;
+		m_fRaise = 0;
+		if (!cockpit || cockpit.m_fHudHalf <= 0 || cockpit.m_fHudTop <= cockpit.m_fHudBottom)
+			return;
+		m_vDesignEye = cockpit.m_vDesignEye;
+		if (m_vDesignEye == vector.Zero)
+			m_vDesignEye = cockpit.m_vEye;
+		m_fBottomZ = cockpit.m_fHudZ;
+		m_fTopZ = cockpit.m_fHudZ;
+		if (cockpit.m_fHudBottomZ > 0)
+			m_fBottomZ = cockpit.m_fHudBottomZ;
+		if (cockpit.m_fHudTopZ > 0)
+			m_fTopZ = cockpit.m_fHudTopZ;
+		float bottom = m_fBottomZ - m_vDesignEye[2];
+		float top = m_fTopZ - m_vDesignEye[2];
+		m_fGlassTilt = (m_fTopZ - m_fBottomZ) / (cockpit.m_fHudTop - cockpit.m_fHudBottom);
+		m_fDesignDepth = GlassDepth(cockpit, m_vDesignEye);
+		if (bottom <= 0.05 || top <= 0.05 || m_fDesignDepth <= 0.05)
+			return;
+
+		m_bCombiner = true;
+		m_fCockpitSize = Math.Max(0.01, cockpit.m_fHudScale);
+		m_fSize = Math.Max(0.01, m_Data.m_fScale * m_fCockpitSize);
+		float degrees = Math.RAD2DEG / m_fSize;
+		float centre = cockpit.m_fHudX - m_vDesignEye[0];
+		float left = centre - cockpit.m_fHudHalf;
+		float right = centre + cockpit.m_fHudHalf;
+		float leftBottom = Math.Atan2(left, bottom) * degrees;
+		float leftTop = Math.Atan2(left, top) * degrees;
+		float rightBottom = Math.Atan2(right, bottom) * degrees;
+		float rightTop = Math.Atan2(right, top) * degrees;
+		m_fOpticalLeft = Math.Min(leftBottom, leftTop);
+		m_fOpticalRight = Math.Max(rightBottom, rightTop);
+		float designBottom = Math.Atan2(cockpit.m_fHudBottom - m_vDesignEye[1], bottom) * degrees;
+		float designTop = Math.Atan2(cockpit.m_fHudTop - m_vDesignEye[1], top) * degrees;
+		m_fOpticalBottom = designBottom;
+		m_fOpticalTop = designTop;
+		OpticalField(cockpit.m_vHudTfov[0], m_fOpticalLeft, m_fOpticalRight);
+		OpticalField(cockpit.m_vHudTfov[1], m_fOpticalBottom, m_fOpticalTop);
+
+		m_fDesignLeft = Math.Max(m_fOpticalLeft, Math.Max(leftBottom, leftTop));
+		m_fDesignRight = Math.Min(m_fOpticalRight, Math.Min(rightBottom, rightTop));
+		m_fDesignBottom = Math.Max(m_fOpticalBottom, designBottom);
+		m_fDesignTop = Math.Min(m_fOpticalTop, designTop);
+		float half = (m_fDesignRight - m_fDesignLeft) * 0.5;
+		m_fShift = (m_fDesignLeft + m_fDesignRight) * 0.5;
+		float widthFit = (half - 0.3) / FIXED_HALF;
+		float heightFit = (m_fDesignTop - m_fDesignBottom - 0.8) / (FIXED_TOP - FIXED_BOTTOM);
+		m_fFit = Math.Clamp(Math.Min(widthFit, heightFit), 0.01, 1);
+		float lowest = m_fDesignBottom + 0.4 - FIXED_BOTTOM * m_fFit;
+		float highest = m_fDesignTop - 0.4 - FIXED_TOP * m_fFit;
+		if (m_Stroke)
+			m_fRaise = Math.Max(lowest, Math.Min(highest, -TAPE_Y * m_fFit));
+		else
+			m_fRaise = Math.Max(lowest, Math.Min(highest, 0));
+	}
+
+	protected void OpticalField(float total, inout float low, inout float high)
+	{
+		if (total <= 0)
+			return;
+		float centre = (low + high) * 0.5;
+		float half = Math.Min(160, total) * 0.5 / m_fSize;
+		low = Math.Max(centre - half, -89 / m_fSize);
+		high = Math.Min(centre + half, 89 / m_fSize);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	//! Around the fixed layout: what is conformal, laid on the outside world, is drawn without
-	protected void Fit(bool on)
+	protected void Fit(bool on, bool collimated = false)
 	{
-		if (on == m_bFit)
-			return;
 		m_bFit = on;
-		// what can be seen, in the layout's own measure
-		if (on)
-		{
-			m_fSeenLeft = m_fSeenLeft / m_fFit;
-			m_fSeenRight = m_fSeenRight / m_fFit;
-			m_fSeenBottom = (m_fSeenBottom - m_fRaise) / m_fFit;
-			m_fSeenTop = (m_fSeenTop - m_fRaise) / m_fFit;
-		}
-		else
-		{
-			m_fSeenLeft = m_fSeenLeft * m_fFit;
-			m_fSeenRight = m_fSeenRight * m_fFit;
-			m_fSeenBottom = m_fSeenBottom * m_fFit + m_fRaise;
-			m_fSeenTop = m_fSeenTop * m_fFit + m_fRaise;
-		}
+		m_bFixed = on && m_bCombiner && !collimated;
 		Glass();
 	}
 
@@ -208,7 +294,7 @@ class ISA_FC_Hud
 		m_Avionics = avionics;
 		// Dim green itself. Fading the symbols into the scene makes them grey against bright clouds.
 		float level = Math.Sqrt(Math.Clamp(avionics.m_fBright, 0, 1));
-		m_iColour = ARGB(255, Math.Round(24 * level), Math.Round(255 * level), Math.Round(62 * level));
+		m_iColour = ARGB(Math.Round(255 * m_fHudFade), Math.Round(24 * level), Math.Round(255 * level), Math.Round(62 * level));
 		m_fReference = m_Workspace.DPIUnscale(m_Workspace.GetHeight()) / 1080.0;
 		m_World = world;
 		m_vEye = eye;
@@ -217,23 +303,37 @@ class ISA_FC_Hud
 		m_vForward = state.m_vForward;
 		m_vOrigin = state.m_vPosition;
 		m_bRanged = false;
-		LevelWithScreen();
 
 		// how large a degree is seen, for the lettering: zoomed in it grows with the rest
-		m_fSize = m_Data.m_fScale * m_fCockpitSize;
+		m_fSize = Math.Max(0.01, m_Data.m_fScale * m_fCockpitSize);
 		// the helmet's sight, once the head turns off the HUD: over the HUD it blanks
 		bool helmet = s_bHelmet && m_bCombiner && ISA_FC_PilotController.s_bLook
 			&& vector.Dot(ISA_FC_PilotController.s_vLookAhead, vector.Forward) < Math.Cos(HMCS_BLANK * Math.DEG2RAD);
-		float x0, y0, x1, y1;
-		bool glass = ToScreen(0, 0, x0, y0) && ToScreen(0, -5, x1, y1);
+		bool glass;
+		if (m_bCombiner)
+		{
+			glass = m_fHudFade > 0;
+			if (glass)
+			{
+				vector offset = m_vDesignEye - m_vLocalEye;
+				m_vDesignOffset = HudVector(offset[0], offset[1], offset[2]);
+				float mid = (m_fSeenBottom + m_fSeenTop) * 0.5;
+				m_fPixels = PixelsPerDegree(m_fShift, mid, false);
+				float designMid = (m_fDesignBottom + m_fDesignTop) * 0.5;
+				m_fFixedPixels = PixelsPerDegree(m_fShift, designMid, true);
+			}
+		}
+		else
+		{
+			LevelWithScreen();
+			m_fPixels = PixelsPerDegree(0, -2.5, false);
+			glass = m_fPixels > 0;
+		}
 		if (!glass && !helmet)
 		{
 			Hide();
 			return;
 		}
-		if (glass)
-			m_fPixels = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) / (5 * m_fSize);
-
 		m_wRoot.SetVisible(true);
 		m_aCommands.Clear();
 		m_iTexts = 0;
@@ -249,6 +349,16 @@ class ISA_FC_Hud
 		for (int i = m_iTexts; i < m_aTexts.Count(); i++)
 			m_aTexts[i].SetVisible(false);
 		CanvasWidget.Cast(m_wCanvas).SetDrawCommands(m_aCommands);
+	}
+
+	protected float PixelsPerDegree(float x, float y, bool onGlass)
+	{
+		float x0, y0, x1, y1;
+		if (!Project(Slope(x), Slope(y + 2.5), onGlass, x0, y0) || !Project(Slope(x), Slope(y - 2.5), onGlass, x1, y1))
+			return 0;
+		float dx = x1 - x0;
+		float dy = y1 - y0;
+		return Math.Sqrt(dx * dx + dy * dy) / (5 * m_fSize);
 	}
 
 	protected void Symbology(ISA_FC_State state, float ground, float sea, vector origin, ISA_FC_FireControl weapons,
@@ -267,7 +377,8 @@ class ISA_FC_Hud
 		// without the inertial set there is no flight path to show
 		if ((m_bLanding || m_Avionics.m_iFpm > 0) && m_Avionics.m_bNav)
 			FlightPath(state);
-		if (m_Avionics.Landing())
+		bool approachActive = m_Plane && m_Plane.IsApproachGuidanceActive();
+		if (!approachActive && m_Avionics.Landing())
 			Needles(state);
 
 		// the speed: with the wheels down or in the dogfight always the calibrated one
@@ -291,11 +402,14 @@ class ISA_FC_Hud
 		motion[1] = 0;
 		if (velocity == 0 && motion.LengthSq() > 25)
 			heading = ISA_FC_Math.Heading(motion);
-		if (m_Avionics.m_bAttitude)
-			HeadingTape(heading, velocity == 0, HEADING_Y);
 		if (m_Avionics.m_iHudDetail == 0 && (m_bLanding || !dogfight) && m_Avionics.m_iRepeat == 0 && m_Avionics.m_bAttitude)
 			RollScale(Math.Atan2(-m_vRight[1], m_vUp[1]) * Math.RAD2DEG);
 
+		if (m_Avionics.m_bAttitude)
+		{
+			Fit(true, true);
+			HeadingTape(heading, velocity == 0, HEADING_Y);
+		}
 		Fit(false);
 		if (weapons)
 			Weapons(state, weapons, loadout);
@@ -314,6 +428,8 @@ class ISA_FC_Hud
 		WarningWords(state, ground);
 		AlignWord();
 		Fit(false);
+		if (approachActive)
+			ApproachGuidance();
 	}
 
 	//! The camera's up and across, square to the nose
@@ -339,19 +455,38 @@ class ISA_FC_Hud
 	//! HUD degrees to the screen. False behind the eye
 	protected bool ToScreen(float x, float y, out float screenX, out float screenY)
 	{
-		if (m_bFit)
+		return Project(Slope(LayoutX(x)), Slope(LayoutY(y)), m_bFixed, screenX, screenY);
+	}
+
+	protected float Slope(float degrees)
+	{
+		return Math.Tan(degrees * m_fSize * Math.DEG2RAD);
+	}
+
+	protected vector HudVector(float across, float above, float ahead)
+	{
+		return m_vRight * across + m_vUp * above + m_vForward * ahead;
+	}
+
+	protected bool Project(float across, float above, bool onGlass, out float screenX, out float screenY)
+	{
+		vector offset;
+		if (onGlass)
 		{
-			x = x * m_fFit;
-			y = m_fRaise + y * m_fFit;
+			float divisor = 1 - m_fGlassTilt * above;
+			if (divisor <= 0.001)
+				return false;
+			float depth = m_fDesignDepth / divisor;
+			offset = m_vDesignOffset + HudVector(across * depth, above * depth, depth);
 		}
-		float across = Math.Tan(x * m_fSize * Math.DEG2RAD);
-		float above = Math.Tan(y * m_fSize * Math.DEG2RAD);
-		vector way = m_vForward + m_vRight * across + m_vUp * above;
-		// outside the cockpit the tapes and figures do not turn with the bank
-		if (m_bFit && !m_bCombiner)
-			way = m_vForward + m_vScreenRight * across + m_vScreenUp * above;
-		way.Normalize();
-		vector shown = m_Workspace.ProjWorldToScreen(m_vEye + way * FAR, m_World);
+		else
+		{
+			vector ray = HudVector(across, above, 1);
+			if (m_bFit && !m_bCombiner)
+				ray = m_vForward + m_vScreenRight * across + m_vScreenUp * above;
+			offset = ray * FAR;
+		}
+		vector shown = m_Workspace.ProjWorldToScreen(m_vEye + offset, m_World);
 		screenX = shown[0];
 		screenY = shown[1];
 		return shown[2] > 0;
@@ -371,26 +506,35 @@ class ISA_FC_Hud
 	//------------------------------------------------------------------------------------------------
 	protected void Window(float left, float right, float bottom, float top)
 	{
-		m_fLeft = Math.Max(left, m_fSeenLeft);
-		m_fRight = Math.Min(right, m_fSeenRight);
-		m_fBottom = Math.Max(bottom, m_fSeenBottom);
-		m_fTop = Math.Min(top, m_fSeenTop);
+		m_fLeft = left;
+		m_fRight = right;
+		m_fBottom = bottom;
+		m_fTop = top;
+		if (m_bCombiner && !m_bFixed)
+		{
+			m_fClipLeft = Slope(LayoutX(left));
+			m_fClipRight = Slope(LayoutX(right));
+			m_fClipBottom = Slope(LayoutY(bottom));
+			m_fClipTop = Slope(LayoutY(top));
+		}
 	}
 
 	//! In the cockpit the whole of the glass is used; outside the screen has room for the F-16's own field
 	protected void Glass()
 	{
-		if (m_bCombiner)
-			Window(m_fSeenLeft, m_fSeenRight, m_fSeenBottom, m_fSeenTop);
-		else
+		if (!m_bCombiner)
+		{
 			Window(-GLASS_HALF, GLASS_HALF, GLASS_BOTTOM, GLASS_TOP);
-	}
-
-	protected float GlassHalf()
-	{
-		if (m_bCombiner)
-			return Math.Min(-m_fSeenLeft, m_fSeenRight);
-		return GLASS_HALF;
+			return;
+		}
+		if (m_bFixed)
+			Window((m_fDesignLeft - m_fShift) / m_fFit, (m_fDesignRight - m_fShift) / m_fFit,
+				(m_fDesignBottom - m_fRaise) / m_fFit, (m_fDesignTop - m_fRaise) / m_fFit);
+		else if (m_bFit)
+			Window((m_fSeenLeft - m_fShift) / m_fFit, (m_fSeenRight - m_fShift) / m_fFit,
+				(m_fSeenBottom - m_fRaise) / m_fFit, (m_fSeenTop - m_fRaise) / m_fFit);
+		else
+			Window(m_fSeenLeft, m_fSeenRight, m_fSeenBottom, m_fSeenTop);
 	}
 
 	protected float GlassTop()
@@ -411,16 +555,49 @@ class ISA_FC_Hud
 	//! A line in HUD degrees, cut at the clip window
 	protected void Line(float x0, float y0, float x1, float y1)
 	{
+		if (m_fLeft >= m_fRight || m_fBottom >= m_fTop)
+			return;
+		if (Math.Max(x0, x1) < m_fLeft || Math.Min(x0, x1) > m_fRight)
+			return;
+		if (Math.Max(y0, y1) < m_fBottom || Math.Min(y0, y1) > m_fTop)
+			return;
+		bool rays = m_bCombiner && !m_bFixed;
+		float left = m_fLeft;
+		float right = m_fRight;
+		float bottom = m_fBottom;
+		float top = m_fTop;
+		if (rays)
+		{
+			x0 = Slope(LayoutX(x0));
+			x1 = Slope(LayoutX(x1));
+			y0 = Slope(LayoutY(y0));
+			y1 = Slope(LayoutY(y1));
+			left = m_fClipLeft;
+			right = m_fClipRight;
+			bottom = m_fClipBottom;
+			top = m_fClipTop;
+		}
 		float from = 0;
 		float to = 1;
 		float dx = x1 - x0;
 		float dy = y1 - y0;
-		if (!Cut(-dx, x0 - m_fLeft, from, to) || !Cut(dx, m_fRight - x0, from, to)
-			|| !Cut(-dy, y0 - m_fBottom, from, to) || !Cut(dy, m_fTop - y0, from, to))
+		if (!Cut(-dx, x0 - left, from, to) || !Cut(dx, right - x0, from, to)
+			|| !Cut(-dy, y0 - bottom, from, to) || !Cut(dy, top - y0, from, to))
+			return;
+		if (rays && !ClipSides(x0, y0, x1, y1, from, to))
 			return;
 
 		float ax, ay, bx, by;
-		if (!ToScreen(x0 + dx * from, y0 + dy * from, ax, ay) || !ToScreen(x0 + dx * to, y0 + dy * to, bx, by))
+		float clipX0 = x0 + dx * from;
+		float clipY0 = y0 + dy * from;
+		float clipX1 = x0 + dx * to;
+		float clipY1 = y0 + dy * to;
+		if (rays)
+		{
+			if (!Project(clipX0, clipY0, false, ax, ay) || !Project(clipX1, clipY1, false, bx, by))
+				return;
+		}
+		else if (!ToScreen(clipX0, clipY0, ax, ay) || !ToScreen(clipX1, clipY1, bx, by))
 			return;
 
 		LineDrawCommand line = new LineDrawCommand();
@@ -428,6 +605,32 @@ class ISA_FC_Hud
 		line.m_fWidth = m_Workspace.DPIScale(Math.Clamp(m_fPixels * 0.085, 1.6 * m_fReference, 3 * m_fReference));
 		line.m_Vertices = {m_Workspace.DPIScale(ax), m_Workspace.DPIScale(ay), m_Workspace.DPIScale(bx), m_Workspace.DPIScale(by)};
 		m_aCommands.Insert(line);
+	}
+
+	protected float LayoutX(float x)
+	{
+		if (m_bFit)
+			return m_fShift + x * m_fFit;
+		return x;
+	}
+
+	protected float LayoutY(float y)
+	{
+		if (m_bFit)
+			return m_fRaise + y * m_fFit;
+		return y;
+	}
+
+	//! Clip the ray segment against the left and right edges of the tilted combiner.
+	protected bool ClipSides(float x0, float y0, float x1, float y1, inout float from, inout float to)
+	{
+		float d0 = 1 - m_fGlassTilt * y0;
+		float d1 = 1 - m_fGlassTilt * y1;
+		float left0 = x0 - m_fSideLeft * d0;
+		float left1 = x1 - m_fSideLeft * d1;
+		float right0 = m_fSideRight * d0 - x0;
+		float right1 = m_fSideRight * d1 - x1;
+		return Cut(left0 - left1, left0, from, to) && Cut(right0 - right1, right0, from, to);
 	}
 
 	//! One edge of the window, after Liang and Barsky
@@ -457,19 +660,34 @@ class ISA_FC_Hud
 	{
 		if (x < m_fLeft || x > m_fRight || y < m_fBottom || y > m_fTop)
 			return;
+		text = WidgetManager.Translate(text);
 		// the whole of the text must be on the glass, not only where it is placed
 		if (m_bCombiner)
 		{
 			float high = LETTERS * m_fCockpitSize;
 			float wide = 0.62 * high * text.Length();
-			if (x - side * wide < m_fSeenLeft || x + (1 - side) * wide > m_fSeenRight
-				|| y - high * 0.5 < m_fSeenBottom || y + high * 0.5 > m_fSeenTop)
+			float left = x - side * wide;
+			float right = x + (1 - side) * wide;
+			float bottom = y - high * 0.5;
+			float top = y + high * 0.5;
+			if (left < m_fLeft || right > m_fRight || bottom < m_fBottom || top > m_fTop)
 				return;
+			if (!m_bFixed)
+			{
+				float low = 1 - m_fGlassTilt * Slope(LayoutY(bottom));
+				float upper = 1 - m_fGlassTilt * Slope(LayoutY(top));
+				float limitLeft = Math.Max(m_fSideLeft * low, m_fSideLeft * upper);
+				float limitRight = Math.Min(m_fSideRight * low, m_fSideRight * upper);
+				if (Slope(LayoutX(left)) < limitLeft || Slope(LayoutX(right)) > limitRight)
+					return;
+			}
 		}
 		float sx, sy;
 		if (!ToScreen(x, y, sx, sy))
 			return;
 		float letters = m_fPixels * m_fCockpitSize * LETTERS;
+		if (m_bFixed)
+			letters = m_fFixedPixels * m_fCockpitSize * LETTERS;
 		if (m_bFit)
 			letters *= m_fFit;
 		if (m_Stroke)
@@ -477,6 +695,16 @@ class ISA_FC_Hud
 		else
 			letters = Math.Clamp(letters, 10, 44);
 		TextAt(sx, sy, text, side, Math.Round(letters));
+	}
+
+	//! Status text beside a collimated sight belongs to the fixed instrument layout.
+	protected void FixedLabel(float x, float y, string text, float side = 0.5)
+	{
+		if (m_bCombiner)
+			Fit(true);
+		Label(x, y, text, side);
+		if (m_bCombiner)
+			Fit(false);
 	}
 
 	//! Text at a place on the screen, in its reference pixels
@@ -579,7 +807,7 @@ class ISA_FC_Hud
 			else if (weapons.m_bArm)
 				arm = "ARM";
 			TextAt(ax, cy + 12 * u, arm, 0.5, letters);
-			TextAt(ax, cy + 15 * u, ModeText(weapons, loadout), 0.5, letters);
+			TextAt(ax, cy + 15 * u, WidgetManager.Translate(ModeText(weapons, loadout)), 0.5, letters);
 
 			// the heat seeker's target: a circle on it
 			if (weapons.m_Seeker != RplId.Invalid())
@@ -695,13 +923,12 @@ class ISA_FC_Hud
 				if (m_Stroke)
 				{
 					float limit = (TAPE_X - 0.95) * m_fFit;
-					m_fLeft = Math.Max(savedLeft, -limit);
-					m_fRight = Math.Min(savedRight, limit);
+					Window(Math.Max(savedLeft, -limit), Math.Min(savedRight, limit), m_fBottom, m_fTop);
 				}
 				Rung(middle, aside, 1.4, 9.4);
 				Rung(middle, aside, -1.4, -9.4);
-				m_fLeft = savedLeft;
-				m_fRight = savedRight;
+				if (m_Stroke)
+					Window(savedLeft, savedRight, m_fBottom, m_fTop);
 				continue;
 			}
 
@@ -758,8 +985,13 @@ class ISA_FC_Hud
 			float px, py;
 			if (OnGlass(state.m_vVelocity.Normalized(), px, py))
 			{
-				x = Math.Clamp(px, -5, 5);
-				y = Math.Clamp(py, -11, 1);
+				x = px;
+				y = py;
+				if (!m_bCombiner)
+				{
+					x = Math.Clamp(x, -5, 5);
+					y = Math.Clamp(y, -11, 1);
+				}
 			}
 		}
 		float localizer, glide;
@@ -782,6 +1014,34 @@ class ISA_FC_Hud
 		}
 	}
 
+	//! Collimated deviation needles, with clearance text on the glass.
+	protected void ApproachGuidance()
+	{
+		Fit(true, true);
+		float lateral = m_Plane.GetApproachLateralDevDeg() / ISA_FC_Nav.LOCALIZER_FULL;
+		float vertical = m_Plane.GetApproachVerticalDevDeg() / ISA_FC_Nav.GLIDE_FULL;
+		float x = -Math.Clamp(lateral, -1, 1) * 1.8;
+		float y = TAPE_Y - Math.Clamp(vertical, -1, 1) * 1.8;
+		Line(x, TAPE_Y - 2, x, TAPE_Y + 2);
+		Line(-2, y, 2, y);
+
+		Fit(true);
+		ISA_FC_ApproachClearance clearance = m_Plane.GetApproachClearance();
+		bool waveOffLit = m_Plane.IsApproachWaveOffLit();
+		float warningY = -11.35;
+		if (!waveOffLit || clearance != ISA_FC_ApproachClearance.WAVE_OFF)
+		{
+			Label(0, warningY, ISA_FC_DisplayText.ApproachClearanceKey(clearance));
+			warningY = -12.5;
+		}
+		if (waveOffLit)
+		{
+			Box(0, warningY, 2.3, 0.48);
+			Label(0, warningY, "#ISA_FC_UI_ICLS_WAVE_OFF");
+		}
+		Fit(false);
+	}
+
 	//! Where the aircraft is really going: the marker, the bank round it, the way to the steerpoint, and with the gear
 	//! down the bracket of the approach angle of attack
 	protected void FlightPath(ISA_FC_State state)
@@ -797,11 +1057,15 @@ class ISA_FC_Hud
 		bool found = OnGlass(track, x, y);
 		if (m_Avionics.m_bDrift)
 			x = 0;
-		float held = Math.Clamp(x, -5, 5);
-		float low = Math.Clamp(y, -11, 1);
-		bool off = !found || held != x || low != y;
-		x = held;
-		y = low;
+		bool off = !found;
+		if (!m_bCombiner)
+		{
+			float held = Math.Clamp(x, -5, 5);
+			float low = Math.Clamp(y, -11, 1);
+			off = off || held != x || low != y;
+			x = held;
+			y = low;
+		}
 
 		float radius = 0.28;
 		Ring(x, y, radius, 12);
@@ -836,7 +1100,10 @@ class ISA_FC_Hud
 		if (way.LengthSq() > 10000 && m_Avionics.Point() != vector.Zero && m_Avionics.m_bNav)
 		{
 			float px, py;
-			if (OnGlass(way.Normalized(), px, py))
+			vector cue = way;
+			if (m_bCombiner)
+				cue = cue + m_vOrigin - m_vEye;
+			if (OnGlass(cue.Normalized(), px, py))
 			{
 				Line(px - 0.3, py, px, py + 0.3);
 				Line(px, py + 0.3, px + 0.3, py);
@@ -1157,7 +1424,7 @@ class ISA_FC_Hud
 		if (m_Avionics.Landing())
 			return "ILS";
 		if (m_Avionics.m_bInsReady && !m_Avionics.m_bNav)
-			return "ALIGN";
+			return "#ISA_FC_UI_ALIGN";
 		return mode;
 	}
 
@@ -1191,7 +1458,7 @@ class ISA_FC_Hud
 		float crash = TimeToGround(state, ground);
 		if (crash >= 0 && crash < 8 && state.m_fGear < 0.5)
 		{
-			Label(0, word, "FLYUP");
+			Label(0, word, "#ISA_FC_UI_FLYUP");
 			Line(-1.2, centre - 1.2, 1.2, centre + 1.2);
 			Line(-1.2, centre + 1.2, 1.2, centre - 1.2);
 			return;
@@ -1200,9 +1467,9 @@ class ISA_FC_Hud
 			return;
 		bool grave = m_Avionics.m_bFlcsWarn || !state.m_bOnGround && state.m_eEngine != ISA_FC_EEngineState.RUNNING;
 		if (grave)
-			Label(0, word, "WARN");
+			Label(0, word, "#ISA_FC_UI_WARN");
 		if (m_Avionics.m_bFuelWarn)
-			Label(0, word - 0.9, "FUEL");
+			Label(0, word - 0.9, "#ISA_FC_UI_FUEL");
 	}
 
 	//! ALIGN while the inertial set aligns: steady once usable, flashing once fully accurate
@@ -1212,7 +1479,7 @@ class ISA_FC_Hud
 			return;
 		if (m_Avionics.m_bInsFull && Math.Mod(ISA_FC_Sensor.Now(), 0.8) > 0.45)
 			return;
-		Label(0, -3.6, "ALIGN");
+		Label(0, -3.6, "#ISA_FC_UI_ALIGN");
 	}
 
 	//! The depressible reticle of manual bombing
@@ -1227,7 +1494,7 @@ class ISA_FC_Hud
 		Line(radius, down, radius + 0.5, down);
 		Line(0, down - radius - 0.5, 0, down - radius);
 		Line(0, down + radius, 0, down + radius + 0.5);
-		Label(-4.2, -12.2, m_Avionics.m_iDepression.ToString());
+		FixedLabel(-4.2, -12.2, m_Avionics.m_iDepression.ToString());
 	}
 
 	protected string Decimals(float value, int places)
@@ -1284,7 +1551,15 @@ class ISA_FC_Hud
 		return string.Format("%1 %2", loadout.Count(m_Combat, missile.m_sId), kind);
 	}
 
-	//! A direction from the aircraft, held at the edge of the glass. \return false if it had to be held
+	//! A world point subtends a ray from the camera eye. The exterior HUD uses the aircraft reference.
+	protected vector SightLine(vector point)
+	{
+		if (m_bCombiner)
+			return point - m_vEye;
+		return point - m_vOrigin;
+	}
+
+	//! Hold an off-scale direction at the edge of the glass.
 	protected bool Place(vector way, out float x, out float y)
 	{
 		way.Normalize();
@@ -1297,7 +1572,9 @@ class ISA_FC_Hud
 			x = aside / length * 40;
 			y = above / length * 40;
 		}
-		float heldX = Math.Clamp(x, -GlassHalf() + 1, GlassHalf() - 1);
+		if (m_bCombiner)
+			return PlaceInCombiner(x, y);
+		float heldX = Math.Clamp(x, -GLASS_HALF + 1, GLASS_HALF - 1);
 		float heldY = Math.Clamp(y, GlassBottom() + 1, GlassTop() - 0.5);
 		bool inside = heldX == x && heldY == y;
 		x = heldX;
@@ -1305,6 +1582,26 @@ class ISA_FC_Hud
 		return inside;
 	}
 
+	protected bool PlaceInCombiner(inout float x, inout float y)
+	{
+		float low = m_fSeenBottom;
+		float high = m_fSeenTop;
+		float heldY = Math.Clamp(y, low, high);
+		float divisor = 1 - m_fGlassTilt * Slope(heldY);
+		float degrees = Math.RAD2DEG / m_fSize;
+		float left = Math.Max(m_fSeenLeft, Math.Atan2(m_fSideLeft * divisor, 1) * degrees);
+		float right = Math.Min(m_fSeenRight, Math.Atan2(m_fSideRight * divisor, 1) * degrees);
+		if (y == heldY && x >= left && x <= right)
+			return true;
+		float insetY = Math.Min(0.7, (high - low) * 0.5);
+		y = Math.Clamp(y, low + insetY, high - insetY);
+		divisor = 1 - m_fGlassTilt * Slope(y);
+		left = Math.Max(m_fSeenLeft, Math.Atan2(m_fSideLeft * divisor, 1) * degrees);
+		right = Math.Min(m_fSeenRight, Math.Atan2(m_fSideRight * divisor, 1) * degrees);
+		float insetX = Math.Min(0.7, Math.Max(0, right - left) * 0.5);
+		x = Math.Clamp(x, left + insetX, Math.Max(left + insetX, right - insetX));
+		return false;
+	}
 	protected void Ring(float x, float y, float radius, int pieces)
 	{
 		for (int i = 0; i < pieces; i++)
@@ -1323,7 +1620,7 @@ class ISA_FC_Hud
 		if (master != ISA_FC_EMaster.NAV && weapons.Gun())
 		{
 			int rounds = loadout.m_iRounds / 10;
-			Label(-6.9, -12.9, string.Format("%1 GUN", rounds), 0);
+			FixedLabel(-6.9, -12.9, string.Format("%1 GUN", rounds), 0);
 		}
 
 		// the radar's target: a box on it, or a line from the gun cross toward it
@@ -1331,9 +1628,10 @@ class ISA_FC_Hud
 		float x, y;
 		if (bug)
 		{
-			vector way = bug.At(now) - state.m_vPosition;
+			vector point = bug.At(now);
+			vector way = point - state.m_vPosition;
 			float range = way.Length();
-			if (Place(way, x, y))
+			if (Place(SightLine(point), x, y))
 			{
 				Box(x, y, 0.8, 0.8);
 			}
@@ -1347,8 +1645,8 @@ class ISA_FC_Hud
 			vector sight = way.Normalized();
 			int closing = Math.Round(vector.Dot(state.m_vVelocity - bug.m_vVelocity, sight) * KNOTS);
 			m_bRanged = true;
-			Label(RIGHT_X, ROW_RANGE, "F " + Distance(range), 0);
-			Label(RIGHT_X, ROW_TIME, closing.ToString(), 0);
+			FixedLabel(RIGHT_X, ROW_RANGE, "F " + Distance(range), 0);
+			FixedLabel(RIGHT_X, ROW_TIME, closing.ToString(), 0);
 		}
 		else if (!state.m_bOnGround && weapons.m_Radar.IsCombatMode())
 		{
@@ -1375,7 +1673,7 @@ class ISA_FC_Hud
 			HarmSight(weapons);
 		// L: laser armed. It flashes while it fires
 		if (weapons.m_bLaserArm && (!weapons.m_bLasing || Math.Mod(ISA_FC_Sensor.Now(), 0.4) < 0.25))
-			Label(-6.9, ROW_MORE, "L", 0);
+			FixedLabel(-6.9, ROW_MORE, "L", 0);
 	}
 
 	//! Nautical miles from far, hundreds of feet close in
@@ -1405,7 +1703,7 @@ class ISA_FC_Hud
 			float size = 0.6;
 			if (locked)
 			{
-				Place(locked.At(now) - state.m_vPosition, x, y);
+				Place(SightLine(locked.At(now)), x, y);
 				size = 1;
 			}
 			Line(x - size, y, x, y + size);
@@ -1432,7 +1730,7 @@ class ISA_FC_Hud
 		bool launch = weapons.m_bArm && range < weapons.m_fRangeMax && range > weapons.m_fRangeMin;
 		// in range: the circle is marked
 		if (launch && (range < weapons.m_fRangeEscape || Math.Mod(now, 0.5) < 0.25))
-			Label(0, -10.7, "SHOOT");
+			FixedLabel(0, -10.7, "#ISA_FC_UI_SHOOT");
 	}
 
 	//! [deg] how far above the line of sight to fly for the most range, beyond the no escape range; 0 inside it
@@ -1482,6 +1780,7 @@ class ISA_FC_Hud
 	//! radar's range when the target is far beyond it, else the loft angle
 	protected void LaunchZone(ISA_FC_FireControl weapons, float range, int closing, float loft)
 	{
+		Fit(m_bCombiner);
 		float top = TAPE_Y + 3;
 		float bottom = TAPE_Y - 3;
 		float scale = weapons.m_fRangeMax * 1.2;
@@ -1517,6 +1816,7 @@ class ISA_FC_Hud
 			int degrees = Math.Round(loft);
 			Label(side + width * 0.5, top + 0.8, degrees.ToString() + "°");
 		}
+		Fit(false);
 	}
 
 	//! Below the launch zone: seconds until the seeker is on (A), then until it meets the target (T), and how far
@@ -1565,7 +1865,7 @@ class ISA_FC_Hud
 		{
 			return;
 		}
-		Label(RIGHT_X, ROW_MORE, time + "  " + distance, 0);
+		FixedLabel(RIGHT_X, ROW_MORE, time + "  " + distance, 0);
 	}
 
 	protected void GunSight(ISA_FC_FireControl weapons, ISA_FC_EMaster master)
@@ -1573,7 +1873,7 @@ class ISA_FC_Hud
 		float x, y;
 		if (master == ISA_FC_EMaster.AG)
 		{
-			if (!weapons.m_bImpact || !Place(weapons.m_vImpact - m_vOrigin, x, y))
+			if (!weapons.m_bImpact || !Place(SightLine(weapons.m_vImpact), x, y))
 				return;
 			Ring(x, y, 2, 24);
 			Ring(x, y, 0.15, 6);
@@ -1588,7 +1888,7 @@ class ISA_FC_Hud
 				Line(x + 1.7 * Math.Cos(a), y + 1.7 * Math.Sin(a), x + 1.7 * Math.Cos(b), y + 1.7 * Math.Sin(b));
 			}
 			m_bRanged = true;
-			Label(RIGHT_X, ROW_RANGE, Distance(slant), 0);
+			FixedLabel(RIGHT_X, ROW_RANGE, Distance(slant), 0);
 			return;
 		}
 
@@ -1601,7 +1901,7 @@ class ISA_FC_Hud
 		{
 			vector way = point - m_vOrigin;
 			float distance = way.Length();
-			if (!OnGlass(way.Normalized(), x, y))
+			if (!OnGlass(SightLine(point).Normalized(), x, y))
 				break;
 			float half = Math.Atan2(5.5, distance) * Math.RAD2DEG;
 			if (had)
@@ -1622,7 +1922,7 @@ class ISA_FC_Hud
 			had = true;
 			count++;
 		}
-		if (!weapons.m_bPipper || !Place(weapons.m_vPipper - m_vOrigin, x, y))
+		if (!weapons.m_bPipper || !Place(SightLine(weapons.m_vPipper), x, y))
 			return;
 		Ring(x, y, 0.8, 16);
 		Ring(x, y, 0.12, 6);
@@ -1650,7 +1950,7 @@ class ISA_FC_Hud
 		if (!seeker.m_bOn)
 			return;
 		float x, y;
-		Place(seeker.m_vPoint - m_vOrigin, x, y);
+		Place(SightLine(seeker.m_vPoint), x, y);
 		Line(x - 0.9, y, x - 0.3, y);
 		Line(x + 0.3, y, x + 0.9, y);
 		Line(x, y - 0.9, x, y - 0.3);
@@ -1658,13 +1958,14 @@ class ISA_FC_Hud
 		if (seeker.m_bLocked)
 			Box(x, y, 0.9, 0.9);
 		m_bRanged = true;
-		Label(RIGHT_X, ROW_RANGE, Distance(seeker.m_fRange), 0);
+		FixedLabel(RIGHT_X, ROW_RANGE, Distance(seeker.m_fRange), 0);
 		if (seeker.Ready() && seeker.m_bInRange)
-			Label(0, -10.7, "IN RNG");
+			FixedLabel(0, -10.7, "IN RNG");
 
 		// the launch zone: a scale at the right, a bracket from nearest to farthest, the point's range beside it
 		if (seeker.m_fRangeMax <= 0)
 			return;
+		Fit(m_bCombiner);
 		float top = TAPE_Y + 3;
 		float bottom = TAPE_Y - 3;
 		float most = Math.Max(seeker.m_fRange, seeker.m_fRangeMax) * 1.1;
@@ -1678,6 +1979,7 @@ class ISA_FC_Hud
 		float at = bottom + (top - bottom) * Math.Clamp(seeker.m_fRange / most, 0, 1);
 		Line(side - 1.6, at + 0.4, side - 0.9, at);
 		Line(side - 1.6, at - 0.4, side - 0.9, at);
+		Fit(false);
 	}
 
 	protected void HarmSight(ISA_FC_FireControl weapons)
@@ -1692,12 +1994,12 @@ class ISA_FC_Hud
 		else
 			return;
 		float x, y;
-		Place(at - m_vOrigin, x, y);
+		Place(SightLine(at), x, y);
 		Box(x, y, 0.8, 0.8);
 		m_bRanged = true;
-		Label(RIGHT_X, ROW_RANGE, Distance(harm.m_fRange), 0);
+		FixedLabel(RIGHT_X, ROW_RANGE, Distance(harm.m_fRange), 0);
 		if (harm.m_bInRange)
-			Label(0, -10.7, "IN RNG");
+			FixedLabel(0, -10.7, "IN RNG");
 	}
 
 	//! Rockets: the pipper where they would hit now, with the range to it
@@ -1722,15 +2024,18 @@ class ISA_FC_Hud
 		float fx, fy;
 		if (!OnGlass(track, fx, fy))
 			return;
-		fx = Math.Clamp(fx, -6, 6);
-		fy = Math.Clamp(fy, -11, 1);
+		if (!m_bCombiner)
+		{
+			fx = Math.Clamp(fx, -6, 6);
+			fy = Math.Clamp(fy, -11, 1);
+		}
 
 		float x, y;
 		if (weapons.m_eDelivery == ISA_FC_EDelivery.CCIP)
 		{
 			if (!weapons.m_bImpact)
 				return;
-			bool inside = Place(weapons.m_vImpact - m_vOrigin, x, y);
+			bool inside = Place(SightLine(weapons.m_vImpact), x, y);
 			// the bomb fall line, the pipper at its end
 			Line(fx, fy - 0.4, x, y);
 			Ring(x, y, 0.5, 12);
@@ -1739,13 +2044,13 @@ class ISA_FC_Hud
 			if (!inside)
 				Line(x - 1, y + 1.2, x + 1, y + 1.2);
 			m_bRanged = true;
-			Label(RIGHT_X, ROW_RANGE, Distance(vector.Distance(weapons.m_vImpact, m_vOrigin)), 0);
+			FixedLabel(RIGHT_X, ROW_RANGE, Distance(vector.Distance(weapons.m_vImpact, m_vOrigin)), 0);
 			return;
 		}
 
 		if (!weapons.m_bDesignated)
 			return;
-		if (Place(weapons.m_vTarget - m_vOrigin, x, y))
+		if (Place(SightLine(weapons.m_vTarget), x, y))
 		{
 			Box(x, y, 0.7, 0.7);
 			Ring(x, y, 0.1, 6);
@@ -1754,13 +2059,13 @@ class ISA_FC_Hud
 		float line = Math.Clamp(fx + weapons.m_fSteer, -9, 9);
 		Line(line, GlassBottom() + 2, line, GlassTop() - 0.5);
 		if (weapons.m_bInZone)
-			Label(0, -10.7, "IN RNG");
+			FixedLabel(0, -10.7, "IN RNG");
 		if (weapons.m_fToRelease < 0)
 			return;
 		// the solution cue comes down the line in the last ten seconds
 		float cue = fy + Math.Clamp(weapons.m_fToRelease, 0, 10) * 0.6;
 		Line(line - 1.2, cue, line + 1.2, cue);
 		int seconds = Math.Round(weapons.m_fToRelease);
-		Label(RIGHT_X, ROW_MORE, string.Format("TREL %1", seconds), 0);
+		FixedLabel(RIGHT_X, ROW_MORE, string.Format("TREL %1", seconds), 0);
 	}
 }

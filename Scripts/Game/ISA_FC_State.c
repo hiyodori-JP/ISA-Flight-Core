@@ -16,6 +16,7 @@ class ISA_FC_Inputs
 	int m_iFlaps;          // 0 up, 1 half, 2 full
 	bool m_bAirbrake;
 	bool m_bHook;          // arresting hook switch at DN
+	bool m_bLaunchBarDown;             // Carrier Ops command, also carried in replicated flight state
 	bool m_bCanopy;        // canopy ordered open
 	bool m_bProbe;         // refuelling probe ordered out
 	float m_fBrake;        // larger wheel demand, 0..1
@@ -79,7 +80,6 @@ class ISA_FC_ControlPose
 		int word = Axis(state.m_fSurfacePitch) | (Axis(state.m_fSurfaceRoll) << 7) | (Axis(state.m_fSurfaceYaw) << 14)
 			| (flaps << 21) | (brake << 25);
 		if (state.m_bSurfaces) word |= 1 << 29;
-		if (state.m_bEpu) word |= 1 << 30;
 		return word;
 	}
 
@@ -99,7 +99,6 @@ class ISA_FC_ControlPose
 		state.m_fFlaps = Math.Min(1, flaps / 14.0);
 		state.m_fAirbrake = brake / 15.0;
 		state.m_bSurfaces = (surfaces & (1 << 29)) != 0;
-		state.m_bEpu = (surfaces & (1 << 30)) != 0;
 	}
 }
 
@@ -108,11 +107,14 @@ class ISA_FC_ControlPose
 class ISA_FC_FlightFrame
 {
 	static const int INSTRUMENT_WORDS = 7;
-	static const int WORDS = 8;
+	static const int NOZZLE_WORDS = 8;
+	static const int WORDS = 9;
+	static const int DECK_FRAME = 1 << 30; // extension marker in the surface word
+	protected static const int KEYBOARD_POWER = 1 << 25; // in the deck word
 
 	static bool Valid(array<int> frame)
 	{
-		return frame && (frame.Count() == WORDS || frame.Count() == INSTRUMENT_WORDS || frame.Count() == 3)
+		return frame && (frame.Count() == WORDS || frame.Count() == NOZZLE_WORDS || frame.Count() == INSTRUMENT_WORDS || frame.Count() == 3)
 			&& frame[0] >= 0 && frame[1] >= 0 && frame[2] >= 0;
 	}
 
@@ -140,13 +142,19 @@ class ISA_FC_FlightFrame
 		frame.Clear();
 		frame.Insert(flags);
 		frame.Insert(ISA_FC_ControlPose.Controls(input));
-		frame.Insert(ISA_FC_ControlPose.Surfaces(state));
+		frame.Insert(ISA_FC_ControlPose.Surfaces(state) | DECK_FRAME);
 		frame.Insert(Pair(state.m_fSpeed * 50, state.m_fIndicated * 50));
 		frame.Insert(Pair(state.m_fMach * 10000, state.m_fLoad * 1000 + 32768));
 		frame.Insert(Pair(state.m_fAlpha * 10000 + 32768, state.m_fBeta * 10000 + 32768));
 		frame.Insert(Travel(state.m_fHook) | (Travel(state.m_fCanopy) << 8)
 			| (Travel(state.m_fProbe) << 16) | (Travel(state.m_fAfterburner) << 24));
 		frame.Insert(Opening(state.EngineAt(-1).m_fNozzlePosition) | (Opening(state.EngineAt(1).m_fNozzlePosition) << 16));
+		int deck = Travel(state.m_fLaunchBar) | ((state.m_iWheelContacts & 65535) << 8);
+		if (input.m_bLaunchBarDown)
+			deck |= 1 << 24;
+		if (state.m_bKeyboardPower)
+			deck |= KEYBOARD_POWER;
+		frame.Insert(deck);
 	}
 
 	// Enforce promotes bitwise expressions to floats inside float arithmetic.
@@ -184,12 +192,24 @@ class ISA_FC_FlightFrame
 
 	static bool Restore(array<int> frame, ISA_FC_Inputs input, ISA_FC_State state)
 	{
+		input.m_bLaunchBarDown = false;
+		state.m_fLaunchBar = 0;
+		state.m_iWheelContacts = 0;
+		state.m_bKeyboardPower = false;
 		if (frame && frame.Count() == 1) RestoreNozzles(state, 0);
 		if (!Valid(frame)) return false;
 		ISA_FC_ControlPose.Restore(input, state, frame[1], frame[2]);
 		int openings;
-		if (frame.Count() == WORDS) openings = frame[7];
+		if (frame.Count() >= NOZZLE_WORDS) openings = frame[7];
 		RestoreNozzles(state, openings);
+		if (frame.Count() == WORDS)
+		{
+			int deck = frame[8];
+			state.m_fLaunchBar = Fraction(deck);
+			state.m_iWheelContacts = (deck >> 8) & 65535;
+			input.m_bLaunchBarDown = (deck & (1 << 24)) != 0;
+			state.m_bKeyboardPower = (deck & KEYBOARD_POWER) != 0;
+		}
 		if (frame.Count() < INSTRUMENT_WORDS) return false;
 		state.m_fSpeed = Low(frame[3]) / 50.0;
 		state.m_fIndicated = High(frame[3]) / 50.0;
@@ -258,9 +278,12 @@ class ISA_FC_State
 	float m_fFlaps;        // 0..1
 	float m_fAirbrake;     // 0..1
 	float m_fHook;         // arresting hook, 0 stowed .. 1 down
+	float m_fLaunchBar;    // 0 stowed .. 1 down
+	int m_iWheelContacts;  // contacts for the first 16 configured wheels
 	float m_fCanopy;       // 0 shut .. 1 open
 	float m_fProbe;        // refuelling probe, 0 stowed .. 1 out
 	bool m_bPanelOff;      // display power for the observer
+	bool m_bKeyboardPower; // master power of aircraft with keyboard startup
 	float m_fSweep;        // 0 spread .. 1 swept
 	float m_fSelectedSweep;
 
@@ -304,7 +327,6 @@ class ISA_FC_State
 	float m_fSurfaceYaw;
 	bool m_bSurfaces;
 
-	bool m_bEpu;           // the F-16's emergency power unit runs (ISA_FC_F16Systems)
 
 	//! Effects use the corresponding local nozzle position, independent of the order of the emitters.
 	ISA_FC_State EngineAt(float lateral)
@@ -316,12 +338,12 @@ class ISA_FC_State
 		return m_Twin.m_Right;
 	}
 
-	//! The pumps hang on the engine: turning too slowly, nothing moves the control surfaces, unless the EPU runs
+	//! The pumps hang on the engine: turning too slowly, nothing moves the control surfaces
 	bool Hydraulics()
 	{
 		if (m_Twin)
-			return m_Twin.Pressure(false) > 1200 || m_Twin.Pressure(true) > 1200 || m_bEpu;
-		return m_fRpm > 0.3 || m_bEpu;
+			return m_Twin.Pressure(false) > 1200 || m_Twin.Pressure(true) > 1200;
+		return m_fRpm > 0.3;
 	}
 
 	// read out by the HUD, signals and the log

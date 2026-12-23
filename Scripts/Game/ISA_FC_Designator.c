@@ -320,15 +320,17 @@ class ISA_FC_DesignatorAction : ScriptedUserAction
 
 		{
 
-			array<string> modes = { "OFF", "RANGE", "MARK" };
+			array<string> modes = { "#ISA_FC_UI_OFF", "#ISA_FC_UI_RANGE", "#ISA_FC_UI_MARK" };
 
-			outName = "MODE: " + modes[m_Designator.m_iMode];
+			string mode = WidgetManager.Translate(modes[m_Designator.m_iMode]);
+
+			outName = WidgetManager.Translate("#ISA_FC_UI_MODE_1", mode);
 
 		}
 
 		else if (m_iControl <= 3)
 
-			outName = string.Format("PRF CODE %1 (digit %2)", m_Designator.m_iCode, m_iControl + 1);
+			outName = WidgetManager.Translate("#ISA_FC_UI_PRF_CODE_1_DIGIT_2", m_Designator.m_iCode, m_iControl + 1);
 
 		else if (m_iControl == 4)
 
@@ -336,11 +338,11 @@ class ISA_FC_DesignatorAction : ScriptedUserAction
 
 			if (m_Designator.m_bLast)
 
-				outName = "RETURN: LAST";
+				outName = WidgetManager.Translate("#ISA_FC_UI_RETURN_LAST");
 
 			else
 
-				outName = "RETURN: FIRST";
+				outName = WidgetManager.Translate("#ISA_FC_UI_RETURN_FIRST");
 
 		}
 
@@ -350,11 +352,11 @@ class ISA_FC_DesignatorAction : ScriptedUserAction
 
 			if (m_Designator.m_iLight == 0)
 
-				outName = "RETICLE LIGHT: OFF";
+				outName = WidgetManager.Translate("#ISA_FC_UI_RETICLE_LIGHT_OFF");
 
 			else
 
-				outName = "RETICLE LIGHT: " + m_Designator.m_iLight.ToString();
+				outName = WidgetManager.Translate("#ISA_FC_UI_RETICLE_LIGHT_1", m_Designator.m_iLight);
 
 		}
 

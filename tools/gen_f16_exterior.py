@@ -263,17 +263,42 @@ def ext_material():
 
 
 # ---------------------------------------------------------------- building
+def wing_rail(model):
+    """Trim the rail's attachment tabs to the common underside of HP1/2/6/7."""
+    rail = G.Mesh("Rail")
+    for kind, faces in model.values():
+        if kind != "Rails":
+            continue
+        for points, uvs, smooth in faces:
+            rail.face([V((p.x, min(p.y, -.006), p.z)) for p in points], EXT, uvs, smooth)
+    # The launch shoe bridges the slot beneath the native rail at the same pitch as the missile.
+    slope = math.tan(math.radians(D.MISSILE_ANGLES[1]))
+    shoe = [V((x, -D.RAIL_DROP + slope * (z - D.RAIL_AHEAD), z))
+            for x, z in ((-.014, .22), (.014, .22), (.014, .52), (-.014, .52))]
+    rail.prism(shoe, [p + V((0, .022, 0)) for p in shoe], "dark")
+    return rail
+
+
 def pylon():
-    """The pylon of the wing stations: its top a little in the wing at the hard point. A station's point is 0.16 below
-    the foot of its pylon, as the tanks and the bombs' lugs are made for (ISA_FC_Loadout.BOMB_TOP)."""
+    """The wing pylons share the lower envelope measured at HP2/3/5/6 on the installed airframe."""
     m = G.Mesh("Pylon")
-    depth, top, long = D.PYLON_DEPTH["4"] - D.PYLON_FOOT, 0.03, 1.9
-    m.prism([(-0.045, -depth, -long * 0.42), (0.045, -depth, -long * 0.42), (0.045, -depth, long * 0.36),
-             (-0.045, -depth, long * 0.36)],
-            [(-0.032, top, -long * 0.50), (0.032, top, -long * 0.50), (0.032, top, long * 0.50),
-             (-0.032, top, long * 0.50)], "paint")
-    # the rack in its foot that the lugs hook into
-    m.box((0, -depth - 0.012, -0.05), (0.07, 0.03, long * 0.28), "dark")
+    depth = D.PYLON_DEPTH["4"] - D.PYLON_FOOT
+    profile = ((-.95, .019), (-.70, .011), (-.50, .005), (-.35, .002),
+               (-.20, 0), (0, -.002), (.20, -.003), (.50, -.003), (.72, -.003), (.86, .001))
+    sections = []
+    for forward, up in profile:
+        foot = -.798 + (forward + .95) / 1.81 * 1.482
+        sections.append([(-.045, -depth, foot), (.045, -depth, foot),
+                         (.032, up, forward), (-.032, up, forward)])
+    m.plain(sections[0], "paint", toward=V((0, 0, -1)))
+    for aft, fore in zip(sections, sections[1:]):
+        for a, b, normal in ((0, 1, (0, -1, 0)), (1, 2, (1, 0, 0)),
+                             (2, 3, (0, 1, 0)), (3, 0, (-1, 0, 0))):
+            m.plain([aft[a], aft[b], fore[b], fore[a]], "paint", toward=V(normal))
+    m.plain(sections[-1], "paint", toward=V((0, 0, 1)))
+    # Match the underside of the shoe to the contact height used by the loadout.
+    shoe_depth = D.PYLON_FOOT - D.PYLON_CONTACT
+    m.box((0, -depth - shoe_depth / 2, -0.05), (0.07, shoe_depth, .532), "dark")
     return m
 
 
@@ -446,16 +471,16 @@ def build(model):
     body = G.Mesh("F16C")
     parts = {name: G.Mesh(name, hinge) for name, hinge, _, _ in SURFACES}
     hinges = {name: V(hinge) for name, hinge, _, _ in SURFACES}
-    gear, rail = G.Mesh("Gear"), G.Mesh("Rail")
+    gear, rail = G.Mesh("Gear"), wing_rail(model)
     for name, (what, faces) in model.items():
+        if what == "Rails":
+            continue
         mat = G.CANOPY_GOLD if name in GLASS else EXT
         if name == SEAL + "_" + what:
             mat = SEAL
         for points, uvs, smooth in faces:
             if what == "Gear":
                 gear.face(points, mat, uvs, smooth)
-            elif what == "Rails":
-                rail.face(points, mat, uvs, smooth)
             elif what in parts:
                 parts[what].face([p - hinges[what] for p in points], mat, uvs, smooth)
             else:
@@ -571,7 +596,7 @@ def previews(body, meshes, materials, out):
         stores.tube([c + V((0, 0, -1.82)), c + V((0, 0, 1.82))], 0.089, "white", 12)
     for st in ("1", "9"):
         side = -1 if st == "1" else 1
-        c = V(D.EXT_EMPTIES[st]) + V((side * (0.0635 + D.TIP_GAP), 0, D.TIP_AHEAD))
+        c = V(D.EXT_EMPTIES[st]) + V((D.TIP_CONTACT_X[st] + side * 0.0635, 0, D.TIP_AHEAD))
         stores.tube([c + V((0, 0, -1.43)), c + V((0, 0, 1.43))], 0.0635, "white", 12)
     for st in ("4", "6"):
         G.make_object(meshes["Pylon"], materials, "Pylon" + st, V(D.EXT_EMPTIES[st]))

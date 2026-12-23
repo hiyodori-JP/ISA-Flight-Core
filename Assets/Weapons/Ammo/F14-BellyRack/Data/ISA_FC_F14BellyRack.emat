@@ -1,0 +1,4 @@
+MatPBRBasic {
+ BCRMap "{6C2F1A7E9B4DC910}Assets/Weapons/Ammo/F14-BellyRack/Data/F14-BellyRack_BCR.edds"
+ NMOMap "{6C2F1A7E9B4DC911}Assets/Weapons/Ammo/F14-BellyRack/Data/F14-BellyRack_NMO.edds"
+}

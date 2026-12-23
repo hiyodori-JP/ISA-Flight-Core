@@ -31,11 +31,26 @@ class ISA_FC_SeatInput
 		return state && !state.m_bCrashed && (!state.m_bOnGround || state.m_vVelocity.LengthSq() > 0.09);
 	}
 
-	void Update(IEntity owner, IEntity user, ISA_FC_State state)
+	static bool MenuBlocks()
 	{
 		MenuManager menus = GetGame().GetMenuManager();
-		if (m_User != user || InMotion(state) || !state || state.m_bCrashed || SCR_EditorManagerEntity.IsOpenedInstance()
-			|| (menus && (menus.IsAnyDialogOpen() || (menus.IsAnyMenuOpen() && !ISA_FC_CockpitMenu.CursorOut()))))
+		if (menus && (menus.IsAnyDialogOpen() || (menus.IsAnyMenuOpen() && !ISA_FC_CockpitMenu.CursorOut())))
+			return true;
+		if (SCR_EditorManagerEntity.IsOpenedInstance() || GetGame().GetInputManager().IsActionActive("ChatEscape"))
+			return true;
+		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerController());
+		if (!controller)
+			return false;
+		SCR_VONController von = SCR_VONController.Cast(controller.FindComponent(SCR_VONController));
+		if (!von || !von.GetVONMenu())
+			return false;
+		SCR_RadialMenu radial = von.GetVONMenu().GetRadialMenu();
+		return radial && radial.IsOpened();
+	}
+
+	void Update(IEntity owner, IEntity user, ISA_FC_State state)
+	{
+		if (m_User != user || InMotion(state) || !state || state.m_bCrashed || MenuBlocks())
 		{
 			m_User = user;
 			m_bReady = false;

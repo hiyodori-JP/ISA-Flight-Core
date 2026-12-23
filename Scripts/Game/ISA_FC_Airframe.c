@@ -30,6 +30,8 @@ class ISA_FC_PartData
 	float m_fBrake;
 	[Attribute("0", desc: "Degrees at full throttle")]
 	float m_fThrottle;
+	[Attribute("0", desc: "Two-engine jets: the lever it follows. 0 both (their mean), 1 the left, 2 the right")]
+	int m_iThrottleSide;
 	[Attribute("0", desc: "Degrees with flaps fully down")]
 	float m_fFlaps;
 	[Attribute("0", desc: "Rotation at full wing sweep [deg]")]
@@ -38,6 +40,12 @@ class ISA_FC_PartData
 	float m_fAirbrake;
 	[Attribute("0", desc: "Degrees with the arresting hook down")]
 	float m_fHook;
+	[Attribute("0", desc: "Degrees with the launch bar down")]
+	float m_fLaunchBar;
+	[Attribute("0", desc: "Vertical travel with the launch bar down [m]")]
+	float m_fLaunchBarTravel;
+	[Attribute(desc: "Name used by scripts to find this moving part")]
+	string m_sAttachment;
 	[Attribute("0", desc: "Degrees with the canopy open")]
 	float m_fCanopy;
 	[Attribute("0", desc: "Degrees with the refuelling probe out")]
@@ -128,6 +136,25 @@ class ISA_FC_Airframe
 	protected float m_fNozzleLeft, m_fNozzleRight;
 	protected float m_fTime = -1;                  // [ms]
 
+	IEntity FindAttachment(string attachment)
+	{
+		for (int i = 0; i < m_aEntities.Count(); i++)
+		{
+			if (m_aData[i].m_sAttachment == attachment && m_aEntities[i])
+				return m_aEntities[i];
+		}
+		return null;
+	}
+
+	bool AttachmentWorld(string attachment, vector offset, out vector point)
+	{
+		IEntity part = FindAttachment(attachment);
+		if (!part)
+			return false;
+		point = part.CoordToParent(offset);
+		return true;
+	}
+
 	//------------------------------------------------------------------------------------------------
 	void Build(IEntity owner, array<ref ISA_FC_PartData> parts)
 	{
@@ -175,7 +202,7 @@ class ISA_FC_Airframe
 	}
 
 	void Update(IEntity owner, ISA_FC_GearData gear, ISA_FC_Environment environment, ISA_FC_State state, ISA_FC_Inputs inputs,
-		float nozzle, float idleRpm = -1, bool pilotControls = false, bool rearControls = false)
+		float nozzle, float idleRpm = -1, bool pilotControls = false, bool rearControls = false, bool externalLaunchBar = false)
 	{
 		float now = owner.GetWorld().GetWorldTime();
 		float dt = 0;
@@ -222,6 +249,8 @@ class ISA_FC_Airframe
 			if (part.m_iControlSeat == 2) shown = !rearControls;
 			if (part.m_bStowed)
 				shown = state.m_fGear < 0.02;
+			if (externalLaunchBar && part.m_fLaunchBar != 0)
+				shown = false;
 			if (shown != m_aShown[i])
 			{
 				m_aShown[i] = shown;
@@ -242,7 +271,10 @@ class ISA_FC_Airframe
 				bank = part.m_fStickBank * inputs.m_fRoll;
 				slide = part.m_fPedalSlide * inputs.m_fYaw;
 			}
-			float angle = part.m_fOffset + control + part.m_fThrottle * ISA_FC_Engine.Lever(state, inputs.m_fThrottle) + part.m_fFlaps * state.m_fFlaps
+			float lever = inputs.m_fThrottle;
+			if (part.m_iThrottleSide > 0 && state.m_Twin)
+				lever = state.m_Twin.Throttle(inputs.m_fThrottle, part.m_iThrottleSide == 2);
+			float angle = part.m_fOffset + control + part.m_fThrottle * ISA_FC_Engine.Lever(state, lever) + part.m_fFlaps * state.m_fFlaps
 				+ part.m_fAirbrake * state.m_fAirbrake + part.m_fAoa * m_fWind;
 			angle = Math.Clamp(angle, part.m_fMin, part.m_fMax) + part.m_fRetract * up + part.m_fDoor * opened
 				+ part.m_fCycle * cycled;
@@ -251,6 +283,7 @@ class ISA_FC_Airframe
 				opening = m_fNozzleLeft;
 			angle += part.m_fNozzle * opening + part.m_fHook * state.m_fHook + part.m_fCanopy * state.m_fCanopy
 				+ part.m_fProbe * state.m_fProbe + part.m_fSweep * state.m_fSweep;
+			angle += part.m_fLaunchBar * state.m_fLaunchBar;
 			if (part.m_fIntake > 0)
 			{
 				angle = Intake(state, part);
@@ -267,6 +300,7 @@ class ISA_FC_Airframe
 			float lift = 0;
 			if (part.m_bGear && part.m_fRetract != 0 && part.m_iParent < 0 && state.m_fGear > 0.95)
 				lift = Given(owner, gear, environment, part);
+			lift += part.m_fLaunchBarTravel * state.m_fLaunchBar;
 			if (part.m_fSpin > 0)
 				Roll(i, part, state, dt);
 

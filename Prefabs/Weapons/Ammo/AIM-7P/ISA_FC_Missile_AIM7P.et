@@ -1,0 +1,10 @@
+GenericEntity {
+ ID "6C2F1A7E9B4DC640"
+ components {
+  MeshObject "{6C2F1A7E9B4DC641}" {
+   Object "{6C2F1A7E9B4DC630}Assets/Weapons/Ammo/AIM-7P/AIM-7P.xob"
+  }
+  Hierarchy "{6C2F1A7E9B4DC642}" {
+  }
+ }
+}

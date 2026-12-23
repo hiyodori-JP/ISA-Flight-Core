@@ -22,18 +22,19 @@ def entries(path):
             off,cs,sz=struct.unpack_from('<III',d,p); comp=d[p+18]; p+=24
             yield full,off,cs,sz,comp
     yield from node('')
-root=sys.argv[1]; out=sys.argv[2]
-count=0
-for pak in glob.glob(root+'/*/*.pak'):
-    f=open(pak,'rb')
-    for name,off,cs,sz,comp in entries(pak):
-        if name.endswith('.c') or name.endswith('chimeraInputCommon.conf'):
-            f.seek(off); b=f.read(cs)
-            if comp:
-                try: b=zlib.decompress(b)
-                except Exception as e:
-                    print("bad",name,off,cs,sz,comp,b[:8]); continue
-            q=os.path.normpath(os.path.join(out,name))
-            if not q.startswith(os.path.normpath(out)): continue
-            os.makedirs(os.path.dirname(q),exist_ok=True); open(q,'wb').write(b); count+=1
-print(count)
+if __name__ == "__main__":
+    root=sys.argv[1]; out=sys.argv[2]
+    count=0
+    for pak in glob.glob(root+'/*/*.pak'):
+        f=open(pak,'rb')
+        for name,off,cs,sz,comp in entries(pak):
+            if name.endswith('.c') or name.endswith('chimeraInputCommon.conf'):
+                f.seek(off); b=f.read(cs)
+                if comp:
+                    try: b=zlib.decompress(b)
+                    except Exception as e:
+                        print("bad",name,off,cs,sz,comp,b[:8]); continue
+                q=os.path.normpath(os.path.join(out,name))
+                if not q.startswith(os.path.normpath(out)): continue
+                os.makedirs(os.path.dirname(q),exist_ok=True); open(q,'wb').write(b); count+=1
+    print(count)

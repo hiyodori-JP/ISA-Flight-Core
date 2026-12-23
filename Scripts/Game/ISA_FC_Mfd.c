@@ -110,6 +110,7 @@ class ISA_FC_Mfd
 	protected float m_fFlow;       // [kg/h]
 	ref array<float> m_aGauges = {};   // what FlightGear's instruments show, by ISA_FC_EGauge
 	protected ISA_FC_Avionics m_Avionics;
+	protected ISA_FC_AircraftComponent m_Plane;
 	protected ref ISA_FC_DisplayStation m_Station;
 	protected ref ISA_FC_InstrumentData m_PercentFace;
 	protected float m_fDisplayInk = 1;
@@ -173,9 +174,10 @@ class ISA_FC_Mfd
 	protected float m_fHsiChanged;
 
 	//------------------------------------------------------------------------------------------------
-	void ISA_FC_Mfd(Widget parent, vector home)
+	void ISA_FC_Mfd(Widget parent, vector home, ISA_FC_AircraftComponent plane = null)
 	{
 		m_vHome = home;
+		m_Plane = plane;
 		// NAV starts with HSD on the right and DTE in the left display's third slot.
 		for (int mode = 0; mode < 5; mode++)
 		{
@@ -352,7 +354,7 @@ class ISA_FC_Mfd
 			float available = Math.Min((wide * 0.5 - MARGIN - GAP) / (SIZE * 2 + GAP), (top - GAP - MARGIN) / SIZE);
 			float k = Math.Min(available, Math.Max(side / (SIZE * 2 + GAP), 0.90));
 			if (ISA_FC_Threats.s_bOn && k > 0)
-				Scope(state, MARGIN, top - GAP - SCOPE_SIZE, SCOPE_SIZE);
+				Scope(state, MARGIN, MARGIN, SCOPE_SIZE);
 			if (k > 0)
 			{
 				float statusX = wide - MARGIN - (SIZE * 2 + GAP) * k;
@@ -365,7 +367,7 @@ class ISA_FC_Mfd
 			}
 		}
 		else if (ISA_FC_Threats.s_bOn)
-			Scope(state, (wide - SIZE) * 0.5, high - MARGIN - SIZE, SIZE);
+			Scope(state, MARGIN, MARGIN, SIZE);
 		m_bOverlay = false;
 		FinishCockpit();
 	}
@@ -484,9 +486,9 @@ class ISA_FC_Mfd
 
 		// Apply the seat's setting once to all barometric readouts, including the repeater.
 		feet = ISA_FC_Math.IndicatedAltitude(feet, PanelPressure());
-		bool hasSwitches = cockpit.m_aSwitches && !cockpit.m_aSwitches.IsEmpty();
+		bool hasSwitches = data.HasClickableCockpit();
 		bool on = !state.m_bPanelOff && (!hasSwitches || state.m_fRpm > 0.55);
-		if (state.m_Twin) on = !state.m_bPanelOff && state.m_Twin.MainPower();
+		if (state.m_Twin) on = !state.m_bPanelOff && state.m_Twin.MainPower(state.m_bKeyboardPower);
 		if (m_Avionics)
 			on = m_Avionics.m_bMfdPower;
 		if (m_Station)
@@ -539,7 +541,7 @@ class ISA_FC_Mfd
 				case "STANDBY":
 					bool gyro = !hasSwitches || state.m_fRpm > 0.55;
 					if (state.m_Twin)
-						gyro = state.m_Twin.MainPower();
+						gyro = state.m_Twin.MainPower(state.m_bKeyboardPower);
 					if (m_Avionics)
 						gyro = m_Avionics.m_bMain;
 					InstrumentStandby(state, gyro);
@@ -646,9 +648,10 @@ class ISA_FC_Mfd
 	protected void DrawScope(ISA_FC_State state, ISA_FC_Radar radar)
 	{
 		float miles = radar.ScaleMiles();
-		string mode = "RWS";
-		if (radar.m_eMode == ISA_FC_ERadar.TWS) mode = "TWS";
-		if (radar.m_bSingle) mode = "STT";
+		array<string> modes = {"RWS", "TWS", "VS", "ACM20", "ACM60", "BORE", "GM", "SAR", "GMT", "SEA", "AGR"};
+		string mode = modes[radar.m_eMode];
+		if (!radar.m_bRadiating) mode = "STBY";
+		else if (radar.m_bSingle && radar.IsAirMode()) mode = "STT";
 		Label(96, 25, mode, GREEN, 25);
 		Label(256, 25, Math.Round(miles).ToString() + " NM", GREEN, 25);
 		Label(416, 25, "EL " + Math.Round(radar.m_fElevation).ToString(), GREEN, 25);
@@ -674,8 +677,26 @@ class ISA_FC_Mfd
 			if (Math.AbsFloat(az) > 60 || fraction > 1) continue;
 			float x = ScopeX(az);
 			float y = 461 - fraction * 410;
-			Rect(x - 5, y - 4, 10, 8, GREEN);
-			if (track.m_Id == radar.m_Bug) Frame(x - 11, y - 10, 22, 20, WHITE);
+			string identity;
+			int colour = GREEN;
+			if ((track.m_iFlags & ISA_FC_Target.FRIEND) != 0)
+			{
+				identity = "#ISA_FC_UI_FRIEND";
+				Arc(x, y, 7, 0, 360, colour);
+			}
+			else if ((track.m_iFlags & ISA_FC_Target.HOSTILE) != 0)
+			{
+				identity = "#ISA_FC_UI_HOSTILE";
+				colour = RED;
+				Frame(x - 6, y - 6, 12, 12, colour);
+			}
+			else
+				Rect(x - 5, y - 4, 10, 8, GREEN);
+			if (track.m_Id == radar.m_Bug)
+			{
+				Frame(x - 11, y - 10, 22, 20, WHITE);
+				if (!identity.IsEmpty()) Label(Math.Clamp(x, 102, 410), Math.Clamp(y + 21, 70, 470), identity, colour, 18);
+			}
 		}
 		float cx = ScopeX(radar.m_fCursorAzimuth);
 		float cy = 461 - radar.m_fCursorRange * 410;
@@ -712,7 +733,7 @@ class ISA_FC_Mfd
 				Rect(stripe * 64, 0, 64, 512, ARGB(255, intensity, intensity, intensity));
 			}
 			Rect(100, 207, 312, 98, BACK);
-			Label(256, 256, "DISPLAY TEST", GREEN, 32);
+			Label(256, 256, "#ISA_FC_UI_DISPLAY_TEST", GREEN, 32);
 		}
 		else if (face.m_bFixedFormat)
 		{
@@ -760,7 +781,7 @@ class ISA_FC_Mfd
 				case "FUEL": InstrumentDial(m_PercentFace, state.m_fFuel * 100 / Math.Max(1, data.m_Mass.m_fFuelCapacity), "FUEL %"); break;
 				default:
 					Label(128, 80, display.m_sPage, WHITE, 21);
-					Label(128, 110, "DISPLAY SEQUENCE", GREEN, 12);
+					Label(128, 110, "#ISA_FC_UI_DISPLAY_SEQUENCE", GREEN, 12);
 					for (int slot = 0; slot < 3; slot++)
 					{
 						float cx = 46 + 82 * slot;
@@ -768,7 +789,7 @@ class ISA_FC_Mfd
 						Label(cx, 143, display.m_aSequence[slot], WHITE, 13);
 					}
 					if (display.m_bProgram)
-						Label(128, 187, "PROGRAM", AMBER, 16);
+						Label(128, 187, "#ISA_FC_UI_PROGRAM", AMBER, 16);
 					break;
 			}
 			Cell(cell[0], cell[1], scale);
@@ -943,6 +964,7 @@ class ISA_FC_Mfd
 		Label(78, 151, string.Format("%1 KT", Math.Round(state.m_fIndicated * KNOTS)), GREEN, 24);
 		Label(425, 151, string.Format("%1 FT", Math.Round(feet)), GREEN, 24);
 		Label(256, 462, string.Format("V/S %1 FPM", Math.Round(state.m_vVelocity[1] * FEET * 60)), GREEN, 22);
+		FlightApproachGuidance();
 	}
 
 	protected void InstrumentPressure(string side, float y, float pressure, float x = 128)
@@ -985,7 +1007,7 @@ class ISA_FC_Mfd
 		Label(128, 150, "KG/H", GREEN, 17);
 		Label(128, 184, "OIL", GREEN, 17);
 		Line(15, 205, 241, 205, GREEN, 1);
-		Label(128, 230, string.Format("FUEL %1 KG", Math.Round(state.m_fFuel)), WHITE, 18);
+		Label(128, 230, WidgetManager.Translate("#ISA_FC_UI_FUEL_1_KG", Math.Round(state.m_fFuel)), WHITE, 18);
 	}
 
 	protected void InstrumentFlight(ISA_FC_State state, float feet, bool roundDial = false, bool metric = false)
@@ -1051,7 +1073,34 @@ class ISA_FC_Mfd
 			Label(428, 36, string.Format("%1 FT", Math.Round(feet)), WHITE, 23);
 		}
 		Label(256, 36, string.Format("HDG %1", Math.Repeat(Math.Round(ISA_FC_Math.Heading(state.m_vForward)), 360)), GREEN, 32);
-		Label(256, 461, string.Format("GEAR %1   FLAP %2", Math.Round(state.m_fGear * 100), Math.Round(state.m_fFlaps * 100)), GREEN, 26);
+		Label(256, 461, WidgetManager.Translate("#ISA_FC_UI_GEAR_1_FLAP_2", Math.Round(state.m_fGear * 100), Math.Round(state.m_fFlaps * 100)), GREEN, 26);
+		FlightApproachGuidance();
+	}
+
+	protected void FlightApproachGuidance()
+	{
+		if (!m_Plane || !m_Plane.IsApproachGuidanceActive())
+			return;
+		float lateral = m_Plane.GetApproachLateralDevDeg() / ISA_FC_Nav.LOCALIZER_FULL;
+		float vertical = m_Plane.GetApproachVerticalDevDeg() / ISA_FC_Nav.GLIDE_FULL;
+		float x = 256 - Math.Clamp(lateral, -1, 1) * 72;
+		float y = 256 + Math.Clamp(vertical, -1, 1) * 72;
+		Line(x, 155, x, 357, AMBER, 4);
+		Line(155, y, 357, y, AMBER, 4);
+
+		ISA_FC_ApproachClearance clearance = m_Plane.GetApproachClearance();
+		bool waveOffLit = m_Plane.IsApproachWaveOffLit();
+		if (!waveOffLit || clearance != ISA_FC_ApproachClearance.WAVE_OFF)
+		{
+			Rect(146, 404, 220, 27, BACK);
+			Label(256, 417, ISA_FC_DisplayText.ApproachClearanceKey(clearance), AMBER, 23);
+		}
+		if (waveOffLit)
+		{
+			Rect(159, 368, 194, 34, RED);
+			Rect(162, 371, 188, 28, BACK);
+			Label(256, 385, "#ISA_FC_UI_ICLS_WAVE_OFF", WHITE, 28);
+		}
 	}
 
 	// One revolution per range. The inner scale is uncovered only after crossover.
@@ -1133,8 +1182,8 @@ class ISA_FC_Mfd
 			return;
 		float demand = state.SweepDemand(aero);
 		float angle = Math.Lerp(face.m_fLow, face.m_fHigh, state.m_fSweep);
-		string mode = "SWEEP AUTO";
-		if (state.ManualSweep()) mode = "SWEEP MAN";
+		string mode = "#ISA_FC_UI_SWEEP_AUTO";
+		if (state.ManualSweep()) mode = "#ISA_FC_UI_SWEEP_MAN";
 		Label(128, 36, mode, WHITE, 17);
 		Label(128, 208, string.Format("%1 DEG", Math.Round(angle)), GREEN, 22);
 		float range = face.m_fHigh - face.m_fLow;
@@ -1340,7 +1389,7 @@ class ISA_FC_Mfd
 			reading = Math.Round(value * 10) * 0.1;
 		Label(128, 174, string.Format("%1", reading), GREEN, 29);
 		if (!face.m_sCaption.IsEmpty())
-			units = face.m_sCaption;
+			units = WidgetManager.Translate(face.m_sCaption);
 		Label(128, 218, units, WHITE, 18);
 	}
 
@@ -1437,7 +1486,7 @@ class ISA_FC_Mfd
 	protected void FlightReadouts(ISA_FC_State state, float feet)
 	{
 		Rect(0, 0, 384, 384, 0xFF031A08);
-		Label(192, 48, "FLIGHT DATA", GREEN, 21);
+		Label(192, 48, "#ISA_FC_UI_FLIGHT_DATA", GREEN, 21);
 		Line(90, 69, 294, 69, GREEN, 2);
 		Label(192, 91, FlightSpeed(state), WHITE, 19);
 		float mass = 2.20462;
@@ -1459,7 +1508,7 @@ class ISA_FC_Mfd
 		Label(192, 199, string.Format("G %1  LO %2  HI %3", Math.Round(state.m_fLoad * 10) * 0.1,
 			Math.Round(m_Station.m_fLowG * 10) * 0.1, Math.Round(m_Station.m_fHighG * 10) * 0.1), GREEN, 16);
 		Line(59, 216, 325, 216, GREEN, 2);
-		Label(192, 235, string.Format("FUEL %1 %2", Math.Round(state.m_fFuel * mass), unit), WHITE, 18);
+		Label(192, 235, WidgetManager.Translate("#ISA_FC_UI_FUEL_1_2", Math.Round(state.m_fFuel * mass), unit), WHITE, 18);
 		Label(192, 260, string.Format("FLOW %1 %2/H", Math.Round(state.m_fFuelRate * mass * 3600), unit), GREEN, 17);
 		if (state.m_Twin)
 			Label(192, 283, string.Format("L %1  R %2", Math.Round(state.m_Twin.m_Left.m_fFuelRate * mass * 3600),
@@ -1488,14 +1537,14 @@ class ISA_FC_Mfd
 			Label(192, 101, string.Format("REF %1   CRS %2", m_Station.m_iRefHeading.ToString(3), m_Station.m_iRefCourse.ToString(3)), CYAN, 16);
 			Label(192, 166, FlightSpeed(state), GREEN, 21);
 			if (m_Station.m_bCompact) return;
-			if (m_Station.m_bMetric) Label(192, 201, string.Format("FUEL %1 KG", Math.Round(state.m_fFuel)), WHITE, 20);
-			else Label(192, 201, string.Format("FUEL %1 LB", Math.Round(state.m_fFuel * 2.20462)), WHITE, 20);
+			if (m_Station.m_bMetric) Label(192, 201, WidgetManager.Translate("#ISA_FC_UI_FUEL_1_KG", Math.Round(state.m_fFuel)), WHITE, 20);
+			else Label(192, 201, WidgetManager.Translate("#ISA_FC_UI_FUEL_1_LB", Math.Round(state.m_fFuel * 2.20462)), WHITE, 20);
 		}
 		else
 		{
 			float ground = Math.Sqrt(state.m_vVelocity[0] * state.m_vVelocity[0] + state.m_vVelocity[2] * state.m_vVelocity[2]);
 			Label(192, 166, string.Format("GS %1 KT", Math.Round(ground * KNOTS)), GREEN, 21);
-			Label(192, 201, string.Format("FUEL %1 KG", Math.Round(state.m_fFuel)), WHITE, 20);
+			Label(192, 201, WidgetManager.Translate("#ISA_FC_UI_FUEL_1_KG", Math.Round(state.m_fFuel)), WHITE, 20);
 		}
 		if (state.m_Twin)
 			Label(192, 235, string.Format("RPM L%1 R%2", Math.Round(state.m_Twin.m_Left.m_fRpm * 100), Math.Round(state.m_Twin.m_Right.m_fRpm * 100)), WHITE, 19);
@@ -1504,10 +1553,10 @@ class ISA_FC_Mfd
 		if (variableSweep)
 		{
 			float angle = Math.Lerp(face.m_fLow, face.m_fHigh, state.m_fSweep);
-			string units = face.m_sCaption;
+			string units = WidgetManager.Translate(face.m_sCaption);
 			if (units.IsEmpty())
 				units = "%";
-			Label(192, 267, string.Format("SWEEP %1 %2", Math.Round(angle), units), WHITE, 17);
+			Label(192, 267, WidgetManager.Translate("#ISA_FC_UI_SWEEP_1_2", Math.Round(angle), units), WHITE, 17);
 		}
 	}
 
@@ -1704,7 +1753,7 @@ class ISA_FC_Mfd
 			Osb(n, name, format == current, WHITE);
 		}
 		Osb(4, "RCCE", false, WHITE);
-		Osb(5, "RESET\nMENU", false, WHITE);
+		Osb(5, "#ISA_FC_UI_RESET_MENU", false, WHITE);
 		Osb(10, "FLCS", false, WHITE);
 		Osb(16, "FLIR", false, WHITE);
 		BottomRow(side, master);
@@ -2087,9 +2136,9 @@ class ISA_FC_Mfd
 		}
 		if (m_aTyping[side] != 0)
 		{
-			string title = "REL PULSES";
+			string title = "#ISA_FC_UI_REL_PULSES";
 			if (m_aTyping[side] == 9)
-				title = "IMPACT SPACING FT";
+				title = "#ISA_FC_UI_IMPACT_SPACING_FT";
 			EntryPage(side, title);
 			return;
 		}
@@ -2098,9 +2147,9 @@ class ISA_FC_Mfd
 			bool on = weapons.m_bMavPower;
 			if (weapons.Harm())
 				on = weapons.m_bHarmPower;
-			string power = "PWR OFF";
+			string power = "#ISA_FC_UI_PWR_OFF";
 			if (on)
-				power = "PWR ON";
+				power = "#ISA_FC_UI_PWR_ON";
 			Label(500, BUTTON_AT + BUTTON_STEP, power, WHITE, 16, 1);
 		}
 		if (!weapons.Bombs())
@@ -2173,17 +2222,17 @@ class ISA_FC_Mfd
 				if (weapons.m_bPodPower)
 					PodPage(0, 0, state, weapons, sea);
 				else
-					Off("TGP OFF");
+					Off("#ISA_FC_UI_TGP_OFF");
 				break;
 			case PAGE_WPN:
 				if (weapons.Maverick() && !weapons.m_bMavPower)
-					Off("MAV OFF");
+					Off("#ISA_FC_UI_MAV_OFF");
 				else if (weapons.Maverick() && !weapons.m_Maverick.m_bOn)
-					Off("NOT TIMED OUT");
+					Off("#ISA_FC_UI_NOT_TIMED_OUT");
 				else if (weapons.Maverick())
 					MaverickPage(0, 0, state, weapons, loadout);
 				else if (!weapons.m_bHarmPower)
-					Off("HARM OFF");
+					Off("#ISA_FC_UI_HARM_OFF");
 				else
 					HarmPage(0, 0, state, weapons, loadout);
 				break;
@@ -2264,9 +2313,9 @@ class ISA_FC_Mfd
 		bool master = battery && m_Avionics && m_Avionics.m_bMaster;
 
 		Cell(256, 896, 1);
-		Lamp("MASTER", "CAUTION", master || test, master || test, 0xFFFFC820);
+		Lamp("#ISA_FC_UI_MASTER", "#ISA_FC_UI_CAUTION", master || test, master || test, 0xFFFFC820);
 		Cell(352, 896, 1);
-		Lamp("ENG FIRE", "ENGINE", fire || test, engine || test, 0xFFFF5020);
+		Lamp("#ISA_FC_UI_ENG_FIRE", "#ISA_FC_UI_ENGINE", fire || test, engine || test, 0xFFFF5020);
 		Cell(448, 896, 1);
 		Lamp("HYD/OIL", "PRESS", hydraulic || test, hydraulic || test, 0xFFFF5020);
 		Cell(544, 896, 1);
@@ -2275,7 +2324,7 @@ class ISA_FC_Mfd
 		Lamp("TO/LDG", "CONFIG", config || test, config || test, 0xFFFF5020);
 		Cell(736, 896, 1);
 		bool oxygen = battery && m_Avionics && m_Avionics.m_F16 && m_Avionics.m_F16.m_bOxygenLow;
-		Lamp("CANOPY", "OXY LOW", test || battery && state.m_fCanopy > 0.01, test || oxygen, 0xFFFF5020);
+		Lamp("#ISA_FC_UI_CANOPY", "#ISA_FC_UI_OXY_LOW", test || battery && state.m_fCanopy > 0.01, test || oxygen, 0xFFFF5020);
 
 		RwrKeys(battery, test);
 
@@ -2295,7 +2344,7 @@ class ISA_FC_Mfd
 		Cell(960, 896, 1);
 		bool door = m_Avionics && m_Avionics.m_bRefuelDoor;
 		bool steer = state.m_bOnGround && state.m_fGear > 0.99 && knots < 70 && !door;
-		LampHalf(4, 2, 56, 40, "RDY", battery && (door || test), 0xFF40A0FF, 13);
+		LampHalf(4, 2, 56, 40, "#ISA_FC_UI_RDY", battery && (door || test), 0xFF40A0FF, 13);
 		LampHalf(4, 44, 56, 40, "AR/NWS", battery && (steer || test), 0xFF40E060, 11);
 		LampHalf(4, 86, 56, 40, "DISC", battery && test, AMBER, 13);
 
@@ -2307,6 +2356,8 @@ class ISA_FC_Mfd
 			if (battery && m_Avionics && CAUTIONS[i] != "" && m_Avionics.m_aFaults.Contains(CAUTIONS[i]))
 				lit = true;
 			string legend = CAUTIONS[i];
+			if (legend != "")
+				legend = WidgetManager.Translate("#ISA_FC_Caution_" + i.ToString());
 			legend.Replace("|", " ");
 			// the panel's cell is laid turned over (FlightGear's texture is mirrored there): the places too
 			LampHalf(256 - CAUTION_X[i] - 27, CAUTION_Y[i] - 6.5, 54, 13, legend, lit, AMBER, 6);
@@ -2319,11 +2370,11 @@ class ISA_FC_Mfd
 			return;
 		bool empty = loadout.m_iChaff + loadout.m_iFlares == 0;
 		if (empty)
-			Label(22, 10, "NO GO", CMDS_COLOUR, 13);
+			Label(22, 10, "#ISA_FC_UI_NO_GO", CMDS_COLOUR, 13);
 		else
 			Label(58, 10, "GO", CMDS_COLOUR, 13);
 		if (m_Avionics.m_bDispenseReady)
-			Label(127, 10, "DISPENSE  RDY", CMDS_COLOUR, 13);
+			Label(127, 10, "#ISA_FC_UI_DISPENSE_RDY", CMDS_COLOUR, 13);
 		if (m_Avionics.m_bShowChaff)
 			Label(120, 33, CmdsCount(loadout.m_iChaff, m_Avionics.m_iBingoChaff), CMDS_COLOUR, 14);
 		if (m_Avionics.m_bShowFlare)
@@ -2800,6 +2851,7 @@ class ISA_FC_Mfd
 	//! Green words on the scope: whatever white line would run through them is blanked out first
 	protected void ScopeText(float x, float y, string text, int size, float side = 0.5)
 	{
+		text = WidgetManager.Translate(text);
 		if (!m_bOutside)
 		{
 			float wide = text.Length() * size * 0.56 + 3;
@@ -2812,7 +2864,12 @@ class ISA_FC_Mfd
 	protected void Scope(ISA_FC_State state, float x, float y, float side)
 	{
 		if (m_bOutside)
-			SizedPanel(x, y, "RWR", side);
+		{
+			string title = "RWR";
+			if (m_Avionics && (m_Avionics.m_bEcmToggle || m_Avionics.m_F16))
+				title += "  ECM " + m_Avionics.EcmStatus();
+			SizedPanel(x, y, title, side);
+		}
 		else
 			Rect(x, y, side, side, 0xFF000000);
 		if (!ISA_FC_Threats.s_bOn)
@@ -2926,7 +2983,7 @@ class ISA_FC_Mfd
 		if (since < 2)
 		{
 			ScopeText(cx, cy - 10 * k, "RWR", size);
-			ScopeText(cx, cy + 10 * k, "SYSTEM GO", size);
+			ScopeText(cx, cy + 10 * k, "#ISA_FC_UI_SYSTEM_GO", size);
 			return;
 		}
 		if (since < 4)
@@ -3028,21 +3085,21 @@ class ISA_FC_Mfd
 		bool lamps = test || on && m_Avionics.m_bRwrTest;
 
 		Cell(0, 832, 1);
-		KeyFace("HANDOFF", "H", lamps || on && now < m_Avionics.m_fHandoffTill, lamps || on && now < m_Avionics.m_fHandoffTill, GREEN);
+		KeyFace("#ISA_FC_UI_HANDOFF", "H", lamps || on && now < m_Avionics.m_fHandoffTill, lamps || on && now < m_Avionics.m_fHandoffTill, GREEN);
 		Cell(64, 832, 1);
-		KeyFace("MISSILE", "LAUNCH", lamps || flash, lamps || flash, 0xFFFF4020);
+		KeyFace("#ISA_FC_UI_MISSILE", "#ISA_FC_UI_LAUNCH", lamps || flash, lamps || flash, 0xFFFF4020);
 		Cell(128, 832, 1);
-		KeyFace("PRIORITY", "OPEN", lamps || on && m_Avionics.m_bRwrPriority, lamps || on && !m_Avionics.m_bRwrPriority, GREEN);
+		KeyFace("#ISA_FC_UI_PRIORITY", "#ISA_FC_UI_OPEN", lamps || on && m_Avionics.m_bRwrPriority, lamps || on && !m_Avionics.m_bRwrPriority, GREEN);
 		Cell(192, 832, 1);
-		KeyFace("UNKNOWN", "U", lamps || unknown || on && m_Avionics.m_bRwrUnknown, lamps || unknown || on && m_Avionics.m_bRwrUnknown, GREEN);
+		KeyFace("#ISA_FC_UI_UNKNOWN", "U", lamps || unknown || on && m_Avionics.m_bRwrUnknown, lamps || unknown || on && m_Avionics.m_bRwrUnknown, GREEN);
 		Cell(256, 832, 1);
-		KeyFace("SYS TEST", "ON", lamps || on && m_Avionics.m_bRwrTest, lamps || on && m_Avionics.m_bRwrTest, GREEN);
+		KeyFace("#ISA_FC_UI_SYS_TEST", "ON", lamps || on && m_Avionics.m_bRwrTest, lamps || on && m_Avionics.m_bRwrTest, GREEN);
 		Cell(320, 832, 1);
-		KeyFace("TGT SEP", "ON", lamps || on && now < m_Avionics.m_fSeparateTill, lamps || on && now < m_Avionics.m_fSeparateTill, GREEN);
+		KeyFace("#ISA_FC_UI_TGT_SEP", "ON", lamps || on && now < m_Avionics.m_fSeparateTill, lamps || on && now < m_Avionics.m_fSeparateTill, GREEN);
 
 		// no terrain following is fitted: these two only answer the lamp test
 		Cell(384, 832, 1);
-		LampHalf(0, 0, 64, 64, "TF FAIL", test, 0xFFFF5020, 13);
+		LampHalf(0, 0, 64, 64, "#ISA_FC_UI_TF_FAIL", test, 0xFFFF5020, 13);
 		Cell(448, 832, 1);
 		LampHalf(0, 0, 64, 64, "", test, AMBER, 13);
 		// the ECM ENABLE light on the miscellaneous panel: consent given and the pod ready
@@ -3166,7 +3223,7 @@ class ISA_FC_Mfd
 		}
 		int thrust = Math.Round(state.m_fThrust / 1000);
 		Label(x + 14, y + 198, engine, GREEN, 17, 0);
-		Label(x + SIZE - 14, y + 198, string.Format("THRUST %1 kN", thrust), GREEN, 17, 1);
+		Label(x + SIZE - 14, y + 198, WidgetManager.Translate("#ISA_FC_UI_THRUST_1_KN", thrust), GREEN, 17, 1);
 
 		int fuel = Math.Round(state.m_fFuel);
 		Label(x + 14, y + 228, "FUEL", DIM, 15, 0);
@@ -3186,7 +3243,7 @@ class ISA_FC_Mfd
 			Label(x + 12, y + 14, "SYS", WHITE, 16, 0);
 			// The status field has no source in this layout. Never imply a live reading.
 			if (m_Avionics)
-				Label(x + SIZE - 12, y + 14, "IFF --", WHITE, 12, 1);
+				Label(x + SIZE - 12, y + 14, "#ISA_FC_UI_IFF", WHITE, 12, 1);
 		}
 		else
 			Panel(x, y, "SYS");
@@ -3200,7 +3257,7 @@ class ISA_FC_Mfd
 		Lamp(x + 110, y + 40, 60, 30, "NOSE", gear);
 		Lamp(x + 45, y + 80, 60, 30, "LEFT", gear);
 		Lamp(x + 175, y + 80, 60, 30, "RIGHT", gear);
-		Label(x + SIZE * 0.5, y + 96, "GEAR", WHITE, 15);
+		Label(x + SIZE * 0.5, y + 96, "#ISA_FC_UI_GEAR", WHITE, 15);
 
 		string flaps = "UP";
 		if (inputs && inputs.m_iFlaps == 1)
@@ -3514,7 +3571,7 @@ class ISA_FC_Mfd
 			return;
 		}
 		if (radar.IsCombatMode() && radar.m_Bug == RplId.Invalid())
-			Label(cx, bottom - 20, "SEARCH", DIM, 14);
+			Label(cx, bottom - 20, "#ISA_FC_UI_SEARCH", DIM, 14);
 		if (radar.m_bSingle)
 			Label(x + 140, y + 14, "STT", WHITE, 16);
 		else if (radar.m_Bug != RplId.Invalid() && radar.m_eMode == ISA_FC_ERadar.RWS)
@@ -4071,7 +4128,7 @@ class ISA_FC_Mfd
 			if (!pod.Ready())
 			{
 				int percent = pod.Warm() * 100;
-				Label(cx, cy - 12, "NOT TIMED OUT", WHITE, 18);
+				Label(cx, cy - 12, "#ISA_FC_UI_NOT_TIMED_OUT", WHITE, 18);
 				Label(cx, cy + 14, string.Format("%1 %%", percent), WHITE, 18);
 			}
 			return;
@@ -4172,9 +4229,9 @@ class ISA_FC_Mfd
 			Label(cx, top + 44, "M", AMBER, 22);
 		if (pod.m_bLst)
 		{
-			string found = "SEARCH";
+			string found = "#ISA_FC_UI_SEARCH";
 			if (pod.m_bSpotFound)
-				found = "DETECT";
+				found = "#ISA_FC_UI_DETECT";
 			Label(cx, bottom - 32, found, WHITE, 14);
 		}
 
@@ -4202,12 +4259,12 @@ class ISA_FC_Mfd
 		Label(x + 8, y + 14, "HAD", GREEN, 16, 0);
 		if (!hts.Active())
 		{
-			Label(x + RADAR_SIZE * 0.5, y + RADAR_SIZE * 0.5, "HTS OFF", DIM, 20);
+			Label(x + RADAR_SIZE * 0.5, y + RADAR_SIZE * 0.5, "#ISA_FC_UI_HTS_OFF", DIM, 20);
 			return;
 		}
 		if (!hts.Ready())
 		{
-			Label(x + RADAR_SIZE * 0.5, y + RADAR_SIZE * 0.5, "HTS INIT", DIM, 20);
+			Label(x + RADAR_SIZE * 0.5, y + RADAR_SIZE * 0.5, "#ISA_FC_UI_HTS_INIT", DIM, 20);
 			return;
 		}
 
@@ -4422,8 +4479,8 @@ class ISA_FC_Mfd
 			ammoName = ammoName.Substring(0, 3);
 		int rounds = loadout.m_iRounds / 10;
 		Label(x + 8, y + 236, string.Format("%1 %2", rounds, ammoName), GREEN, 15, 0);
-		Label(x + 8, y + 262, string.Format("CHAFF %1", loadout.m_iChaff), GREEN, 15, 0);
-		Label(x + SIZE - 8, y + 262, string.Format("FLARE %1", loadout.m_iFlares), GREEN, 15, 1);
+		Label(x + 8, y + 262, WidgetManager.Translate("#ISA_FC_UI_CHAFF_1", loadout.m_iChaff), GREEN, 15, 0);
+		Label(x + SIZE - 8, y + 262, WidgetManager.Translate("#ISA_FC_UI_FLARE_1", loadout.m_iFlares), GREEN, 15, 1);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -4438,6 +4495,7 @@ class ISA_FC_Mfd
 	//! A word beside a button, boxed when lit. number as in Button()
 	protected void Osb(int number, string text, bool lit, int ink = GREEN)
 	{
+		text = WidgetManager.Translate(text);
 		float x;
 		float y;
 		float side = 0.5;
@@ -4813,17 +4871,17 @@ class ISA_FC_Mfd
 			{
 				s_aCartridge = {};
 				s_aCartridge.Copy(m_Avionics.m_aPoints);
-				m_sDte = "SAVED";
+				m_sDte = "#ISA_FC_UI_SAVED";
 			}
 			else if (!m_bDtePage2 && (number == 3 || number == 20))
 			{
 				if (s_aCartridge && s_aCartridge.Count() == m_Avionics.m_aPoints.Count())
 				{
 					m_Avionics.m_aPoints.Copy(s_aCartridge);
-					m_sDte = "LOADED";
+					m_sDte = "#ISA_FC_UI_LOADED";
 				}
 				else
-					m_sDte = "NO DATA";
+					m_sDte = "#ISA_FC_UI_NO_DATA";
 			}
 			return true;
 		}
@@ -4910,7 +4968,7 @@ class ISA_FC_Mfd
 		float endY = middle - slope * 10 * MILE * FEET / feetPerDot;
 		Line(left, middle, right, Math.Clamp(endY, top, bottom), WHITE, 2);
 		if (flyUp)
-			Label(SIZE * 0.5, middle - 40, "FLY UP", RED, 18);
+			Label(SIZE * 0.5, middle - 40, "#ISA_FC_UI_FLY_UP", RED, 18);
 		Label(right, top - 10, string.Format("SET %1", m_iTfrClear), WHITE, 13, 1);
 		if (m_iTfrClear < 200)
 			Label(right, top - 10, "VLC", WHITE, 13, 1);
@@ -4925,13 +4983,13 @@ class ISA_FC_Mfd
 			Osb(20, "GPS", false, WHITE);
 			Osb(19, "COLR", false, WHITE);
 			// Simulator extensions for route storage and the TACAN shortcut.
-			Osb(4, "SAVE", false, WHITE);
+			Osb(4, "#ISA_FC_UI_SAVE", false, WHITE);
 			Osb(5, "TCN", false, WHITE);
 			return;
 		}
 		Osb(10, "PAGE\n1", false, WHITE);
 		Osb(2, "CLSD", false, WHITE);
-		Osb(3, "LOAD", false, WHITE);
+		Osb(3, "#ISA_FC_UI_LOAD", false, WHITE);
 		Osb(20, "MPD", false, WHITE);
 		Osb(19, "COMM", false, WHITE);
 	}
@@ -4939,7 +4997,7 @@ class ISA_FC_Mfd
 	protected void DtePage()
 	{
 		Rect(0, 0, SIZE, SIZE, BACK);
-		Label(SIZE * 0.5, SIZE * 0.33, "DTC ID", WHITE, 12);
+		Label(SIZE * 0.5, SIZE * 0.33, "#ISA_FC_UI_DTC_ID", WHITE, 12);
 		string id = "ISA";
 		if (!s_aCartridge)
 			id = "-----";
@@ -4953,17 +5011,17 @@ class ISA_FC_Mfd
 		Rect(0, 0, SIZE, SIZE, BACK);
 		if (!m_Avionics)
 			return;
-		Label(SIZE * 0.5, SIZE * 0.5 - 12, "MODE", WHITE, 18);
+		Label(SIZE * 0.5, SIZE * 0.5 - 12, "#ISA_FC_UI_MODE", WHITE, 18);
 		Label(SIZE * 0.5, SIZE * 0.5 + 10, HSI_NOTES[Math.ClampInt(m_Avionics.m_iHsi, 0, HSI_NOTES.Count() - 1)], WHITE, 18);
 		ISA_FC_Station station = ISA_FC_Nav.Tacan(m_Avionics.m_iTacan, m_Avionics.m_bTacanY);
-		string status = "NO SIGNAL";
+		string status = "#ISA_FC_UI_NO_SIGNAL";
 		if (station)
 		{
 			vector way = station.Beacon() - state.m_vPosition;
 			way[1] = 0;
-			status = station.m_sName + "  " + (way.Length() / MILE).ToString(-1, 1) + " NM";
+			status = WidgetManager.Translate(station.m_sName) + "  " + (way.Length() / MILE).ToString(-1, 1) + " NM";
 		}
-		Label(SIZE * 0.5, SIZE - 40, "STATUS", DIM, 14);
+		Label(SIZE * 0.5, SIZE - 40, "#ISA_FC_UI_STATUS", DIM, 14);
 		Label(SIZE * 0.5, SIZE - 22, status, GREEN, 14);
 	}
 
@@ -5154,6 +5212,7 @@ class ISA_FC_Mfd
 	//! \param side 0 the text begins at the point, 0.5 it is centred on it, 1 it ends there
 	protected void Label(float x, float y, string text, int colour, int size, float side = 0.5)
 	{
+		text = WidgetManager.Translate(text);
 		if (text.IsEmpty())
 			return;
 		colour = Paint(colour, true);

@@ -31,6 +31,13 @@ class ISA_FC_Engine
 		return Math.Min(1, 1.1 - 1.02 * power);
 	}
 
+	static void StartAtIdle(ISA_FC_State state, float idleRpm)
+	{
+		state.m_eEngine = ISA_FC_EEngineState.RUNNING;
+		state.m_fRpm = idleRpm;
+		state.m_bThrottleIdle = true;
+	}
+
 	static void Toggle(ISA_FC_State state)
 	{
 		if (state.m_eEngine == ISA_FC_EEngineState.OFF)

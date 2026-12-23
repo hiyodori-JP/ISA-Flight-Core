@@ -575,7 +575,7 @@ SEA の波クラッター、リアーム画面の塗装と機番(モデルがな
 - 実機との違い: 同じ搭載位置のラックと爆弾を分けて選ぶ操作は無い(まとめて投棄)。
 
 ### 照明(`ISA_FC_Lights.c`)
-- 機外: EXT LIGHTING の MASTER(OFF/ALL/A-C/FORM/NORM)、ANTI COLL、FLASH、FORM。着陸灯/タキシー灯は LIGHTS(上=着陸、下=タキシー、脚下げ時のみ)。状態は機体の同期フラグ(512 の位から6ビット)で全員に伝わる。
+- 機外: EXT LIGHTING の MASTER(OFF/ALL/A-C/FORM/NORM)、ANTI COLL、FLASH、FORM。F-14B の LIGHTS は ON で着陸灯と地上走行灯を併灯し、F-15E と F-16C は TAXI／OFF／LAND で切り替える。いずれも主電源が入り脚下げが完了したときに点灯する。LIGHTS スイッチのない試験機では同じ条件で着陸灯が自動点灯する。着陸灯は機首基準で約3度下向きに約220 m先まで照らし、地上走行灯は手前の路面を照らす。状態は機体の同期フラグ(512 の位から6ビット)で全員に伝わる。
 - 操縦席の照明は CONSOLES、INST PNL、FLOOD で調整できます。操作設定の「操縦席照明を明るくする」「操縦席照明を暗くする」で3系統をまとめて動かせます。
 - F-16C の右コンソールにある MAL & IND LTS は警告灯・表示灯の2段階、INDV LTG CONT は迎角表示灯の3段階の調光です。初期値は両方 BRT です。DIM でも点灯中の警告は消えません。DED は個別に調光できます。
 - 「計器・航法（搭乗席）」で個別の調光とランプテストを割り当てられます。F-16C のランプテストは3秒で終了します。[BRT](tools/preview/reforger-f16c-indicators-bright.png) と [DIM](tools/preview/reforger-f16c-indicators-dim.png) は夜間のテスト画面です。
@@ -1379,3 +1379,208 @@ SEA の波クラッター、リアーム画面の塗装と機番(モデルがな
   - 画面の ALT セル (192,512) は使わなくなった (描画も削除)
   - export_pfg_fg: blend (F-16_PreFG_FG.blend) に無い altimeter.ac の部品は読み込んだ形のまま使う
   - 文字盤の UV が u = -0.0004 にはみ出し、アトラスで折り返し扱いになって縞模様になるので 0〜1 に丸めた
+
+## 2026-12-18 衝突判定の緩和・墜落後の地面クランプ・コンパイルエラー修正 (Muse)
+
+### F-14B/F-15E が少し上から落としただけで爆散する件
+- 原因は衝突判定の閾値が F-16C より厳しかったこと。判定は2系統:
+  - 車輪の初接地で沈下率が `m_fMaxSinkRate` を超えると墜落 (`ISA_FC_FlightModel.c` StepGear)
+  - 胴体の点が地面に当たり沈下が `m_fCrashImpactSpeed` (脚下げ時は2倍) を超える、または脚上げ滑走が `m_fCrashSlideSpeed` を超えると墜落 (StepStructure)
+- 変更前の値: 既定 `m_fMaxSinkRate` 5 m/s (約1.3 m 落下相当)、`m_fCrashImpactSpeed` 3 m/s (約0.46 m)。F-16C は 9/5 を明示設定済みで爆散しなかった。F-14B は沈下率 7.5 のみ明示・胴体衝突は既定 3、F-15E は両方既定のままだった
+- 修正 (生成元と .conf の両方):
+  - F-15E: `ISA F-15E/tools/airframe.json` と `ISA F-15E/Configs/Aircraft/ISA_F15E.conf` に `m_fMaxSinkRate 9`、`m_fCrashImpactSpeed 5` を追加
+  - F-14B: 当初 `ISA F-14B/tools/gen_f14b.py` と `ISA F-14B/Configs/Aircraft/ISA_F14B.conf` を 9/5 に。のちユーザー指示で艦載機らしく強めの着陸に耐えるよう **12/6** へ引き上げ (約7.3 m 落下相当、脚下げ時の胴体衝突は2倍の12で揃う)
+  - Flight Core 既定値: `Scripts/Game/ISA_FC_Data.c` の `m_fMaxSinkRate` 既定 5→**9**、`m_fCrashImpactSpeed` 既定 3→**5**。設定を省略した機体 (他者製 Su-57/JAS39 含む) は Flight Core 更新で自動的に緩くなる。明示設定した機体はその値が優先
+- サーバー反映は3点セット再パブリッシュが必要: Flight Core (既定値+下記クランプ)、F-14B、F-15E。Flight Core だけだと F-14B は旧パッケージ側の明示値 7.5 が残る
+- Unity版 ISA JTS 側の同閾値が揃っているかは未確認 (両環境反映の原則)
+
+### 爆散した残骸が無限に地面の下へ落ちていく件
+- 原因: 地面接触プローブ (`ISA_FC_AircraftComponent.c` SampleGround/Probe) は各点の 1.5 m 上から 4 m 下までしか探らない。点が 1.5 m より深く沈むとプローブが地下から始まって接触を失い、重力だけで落ち続けた。`ShowDamage()` の速度ゼロ化は爆散の瞬間に1回だけ (地上または対地 8 m 未満のときのみ)
+- 修正: `Scripts/Game/ISA_FC_FlightModel.c` Step() の Rotate 直後に墜落後クランプを追加。`m_bCrashed` のとき機体最下点 (構造点全点、脚が下りていれば車輪も含む) が `environment.m_fGroundHeight` (重心直下の地形高、海上は海面) より下なら、その分だけ機体を持ち上げ、落下速度を止め、横滑りと回転を摩擦 (1-3*dt) で減衰させ `m_bOnGround = true`
+  - 姿勢によらない: 背面なら垂直尾翼/キャノピーが最下点になって止まる
+  - 注意: Enforce は配列要素への `+=`/`*=` が使えない (コンパイルエラーになった)。通常の代入で書くこと
+  - 制約: 地形高は重心直下の値なので、建物の屋根や急斜面では近似。高速衝突の瞬間は1ステップ分 (最大0.2 m弱) めり込んでから押し戻される
+- `tools/flight_sim.py` Aircraft.step() にも同じクランプを反映 (モデル変更は両方へ、の原則どおり)
+
+### Workbench コンパイルエラー修正
+- `ISA_FC_State.c` 306行目 "Unexpected scope": 改行の代わりに文字列 `\n\t` がそのまま入り、コメントと `EngineAt` 関数の宣言が1行に潰れていた。正常な2行に戻した
+- 宣言が消えていた変数を追加 (F16Systems は途中が空行だらけで宣言ごと消えた形跡。値は推定を含む):
+  - `ISA_FC_F16Systems.c`: `HOT_START_TIME = 5` [s] (推定)、`GENERATOR_RPM = 0.55` (Avionics の発電判定 `m_fRpm > 0.55` と同値)、`m_fNoCooling` フィールド
+  - `ISA_FC_State.c`: `m_bEpu` フィールド (Hydraulics() が参照。現状どこからもセットされないので常時 false)
+- 残る `SCR_` 系エラー (Tuple2、SCR_SpawnLogic 等) は ISA ではなく、Workbench に読み込んでいる他のアドオン (C:/Claude 配下の互換MOD群) がバニラを上書きしているためとみられる
+
+### シミュレーション検証 (tools/flight_sim.py、実機未確認)
+- 落下: 3/50/200 m (脚上げ・脚下げ)、背面 3/30 m、横倒し、機首先行、尾部先行、背面+前進 60 m/s、すべて地面で停止
+- 着陸 (F-14B/F-15E/F-16C): 通常 (接地148〜152 kt、沈下1.0〜1.7 m/s、停止880〜950 m)、強め (沈下2.5〜2.8)、フレアなし (3.7〜4.6)、高速・低速進入、バンク5度、すべて爆散なし。脚下げ沈下 8.5 m/s まで無事、9.5 で墜落判定 (F-14B は12へ引き上げ後 11.8 まで無事、13 で墜落)
+- 脚上げ胴体着陸は滑走速度が既定上限 `m_fCrashSlideSpeed` 40 m/s を超えるため全機墜落判定 (既存仕様。生還可能にするならこの閾値の話になる)
+- サスペンション確認: 物理は各車輪バネ+ダンパー (静的圧縮 F-14B 0.25 m/F-15E 0.17 m、ストローク 0.55/0.43 m、深く沈むと硬くなる)。見た目は脚パーツが圧縮分だけ胴体へ滑り上がる (`ISA_FC_Airframe.c` Given())。沈下6 m/s 接地で駐機時より F-14B 0.17 m/F-15E 0.22 m、9 m/s で 0.36/0.34 m 沈み込む
+
+### 未実施
+- Workbench/実機での確認: F-14B/F-15E を脚下げ約4 m・脚上げ約1 m から落として爆散しないこと、残骸が背面・横倒しでも地面に残ること、コンパイルエラーが ISA_FC 分だけ消えていること
+- サーバーへの3点セット再パブリッシュ (Flight Core/F-14B/F-15E)
+- JTS 側の閾値・墜落時挙動の一致確認
+- Su-57 (他者製) の `m_fBay` コンパイルエラーでサーバーが起動しない件は作者の更新待ちか、サーバーから外す判断
+
+### 追記 (同日23時): 劣化していた3ファイルを git index から復元
+- WorkbenchGame モジュールのエラーで `Scripts/WorkbenchGame/ISA_FC_Dev/ISA_FC_TwinCheck.c` が C 言語のプレースホルダ (676 bytes、`#include "ISA_FC_TwinCheck.h"` 等) に上書きされていることが判明 (12/17 12:21 UTC 更新)。本来は双発ソルバーの診断テスト `ISA_FC_TwinTests` (23,245 bytes)
+- 同様に `ISA_FC_F16Systems.c` は EPU まわり (EPU 本体処理・定数・フィールド) が削られ空行化、`ISA_FC_State.c` は `m_bEpu` の宣言と同期ビット (word の bit30) の読み書きが削られていた。上記の「宣言追加」は応急処置だった
+- 3ファイルとも .git/index にステージ済みの blob が残っていたため、loose object を取り出して元の内容へ復元した:
+  - TwinCheck: blob 67fed684 (23,245 bytes)
+  - F16Systems: blob 55f63b86 (8,880 bytes)。正しい値は `HOT_START_TIME = 4`、`GENERATOR_RPM = 0.55`、EPU の `BLEED_RPM 0.80`/`HYDRAZINE_TIME 600`/`EPU_SPOOL 2` を含む完全版
+  - State: blob ff2de1d9 (12,098 bytes)。`m_bEpu` 宣言と同期ビットを含む完全版 (306行目の `\n\t` 混入も解消済みの版)
+- 教訓: 作業コピーが劣化していても index に残っていることがある。コンパイルエラーが出たらまず index のサイズ/内容と比較すること。他のスクリプトはサイズ比較で劣化なし (差分は正規の更新)
+- **訂正 (ユーザー指摘)**: F16Systems/State の EPU 削除は劣化ではなく意図的な削除だった。ただし削除が中途半端で参照 (`m_bEpu`、HOT_START_TIME 等の宣言) が残りコンパイルエラーになっていた。復元した完全版から EPU 関連をきれいに全削除し直した:
+  - `ISA_FC_F16Systems.c`: EPU 本体処理、After() の必須バス給電上書き、定数 BLEED_RPM/HYDRAZINE_TIME/EPU_SPOOL、フィールド m_bEpuRunning/m_fHydrazine/m_fEpuSpool、ヘッダーコメントを削除。HOT_START_TIME=4、GENERATOR_RPM=0.55、m_fNoCooling は残す
+  - `ISA_FC_State.c`: `m_bEpu` フィールド、同期 word の bit30 読み書き、Hydraulics() の `|| m_bEpu` を削除。油圧はエンジン回転のみで判定
+  - `ISA_FC_TwinCheck.c`: テスト内の `m_bEpu` 設定と確認項目を削除 (TwinCheck 本体のプレースホルダ化は意図的削除ではなく破損として復元を維持)
+  - `ISA_FC_Avionics.c`: EPU のコメント1行を削除
+  - F-16C コックピットの EPU スイッチ定義 (`ISA_FC_F16C.conf` の m_sId "EPU") は残っており、現在は見た目だけのスイッチ
+  - 追記: ユーザー指示で操作設定側も削除。`ISA F-16C/Configs/Aircraft/ISA_FC_F16C.conf` から EPU スイッチの SwitchData ブロックを除去。入力設定 `Configs/System/chimeraInputCommon.conf`、生成元 `tools/f16_controls.py`・`tools/f16_fg_map.py`、`docs/Keyboard.md` には EPU の記述が無いことを確認済み。スイッチのモデル/プレハブ資産 (`F16C_SW_EPU.*`、`ISA_FC_F16C_SW_EPU.et`) は未使用として残す (ユーザー決定)
+- 2026-12-19: 現行仕様を1文書にまとめた `SPEC.md` を作業版フォルダ直下に新規作成 (Note.md/README/docs/BACKLOGから抽出、作業履歴は含めない。情報源の矛盾は新しい確定仕様を優先: ECMはKeyboard.mdのZキー方式、降機は右Alt+X、サーバー反映は4点セット)。仕様変更時はNote.mdへの詳細記録に加え、SPEC.mdの該当箇所も更新すること
+
+
+### 2026-12-20 F-14B／F-15E 射撃管制
+
+- F-14B の生成器に AWG-9 相当の TWS 24 トラック、M61 675 発、8 ステーションとプリセットを追加。F-15E は `tools/airframe.json` に APG-63(V)1／70 相当の TWS 12 トラック、M61 512 発、翼下・CFT の 13 ステーションとプリセットを定義。既存の機体プレハブが生成済み設定を読み込み、Core が搭載物と既存の TER ラックを取り付ける。
+- 前席のスコープに射撃管制のレーダーを表示し、後席は同じレーダー設定で座席ローカルな表示と操作を維持。Sensor の陣営判定を友軍の丸と敵軍の四角で区別し、選択中は FRIEND／HOSTILE を表示する。
+- AIM-7／AIM-54 のカタログ項目は AIM-120C のゲーム内誘導と外観を暫定流用。AIM-7 の半能動誘導、AIM-54 固有の誘導と機間・座席間のトラック共有は未実装。AIM-54 は前席の既存 TWS で選択した目標を発射時に使う。専用弾体・レール・パイロンと銃口・搭載位置の実機モデル上の確認は今後の作業。
+- Python で再生成し、プリセット・カタログ参照・新規 GUID の一意性を確認。Workbench でのコンパイルとゲーム内検証は未実施。
+
+### 2026-12-20 AIM-7／AIM-54 の誘導とレーダー設定
+
+- AIM-7 は同じ目標の STT 中に発射できる。照射解除、視野外、遮蔽または更新途絶で誘導を失う。AIM-54 は発射時に選択した TWS トラックを弾ごとに保持する。更新が止まると最後のトラックを外挿し、終末に同じ目標を捕捉すると自弾レーダーへ移行する。ゲーム内の射程を延ばすため AIM-54 の巡航燃焼時間と電池寿命を増やした。
+- レーダー設定は F-16C が 64.9418／71.436 NM・ルックダウン 0.7・10 トラック、F-14B が 85／95 NM・0.65・40 度毎秒・24 トラック、F-15E が 72／80 NM・0.7・12 トラック。距離は基準値／上限値。
+- 専用弾体と搭載モデル、機間・座席間のトラック共有は引き続き未実装。
+- 生成器と設定ファイルのレーダー値、兵装カタログの一致を確認。Workbench で F-14B、F-15E、F-16C の Game スクリプトがコンパイルされた。ゲーム内の発射とマルチプレイでの追尾は未確認。
+
+### 2026-12-20 AIM-7P／AIM-54C の専用弾体と搭載外観
+
+- `gen_missile_model.py` と `gen_missile_assets.py` で AIM-7P Block I と AIM-54C ECCM/Sealed の FBX、材質、テクスチャ、プレハブを生成。兵装カタログの `AIM7` と `AIM54` を専用プレハブに接続した。AIM-7P は型番指定に従い Block I を採用。公開資料には後続の Block II も記載されている。[NAVAIR の Sparrow 諸元](https://www.navair.navy.mil/product/Air-Intercept-Missile-AIM-7-Sparrow)・[AIM-7M/P の型式・諸元](https://www.designation-systems.net/dusrm/m-7.html)
+- カタログの `m_sPublicReference` に公開資料の射程・速度・誘導方式・弾頭を記載。機動上限、推力、対妨害とダメージの数値はゲーム内の調整値。AIM-7P の射程は AIM-7M/P の推定、AIM-54C の射程と速度は C 型の公開値を採用した。[NAVAIR の Phoenix 資料](https://www.navair.navy.mil/node/12701)・[AIM-54C の型式・諸元](https://www.designation-systems.net/dusrm/m-54.html)
+- F-14B のグローブ・胴下と F-15E の内翼・CFT の 12 ステーションに、F-16C と同じ `m_sRail` 方式で簡略化した外観用ラックを設定。F-14B は前後の胴下ステーション間隔を 4.00 m に調整し、F-15E はラック下面に合わせてミサイルを 0.28 m 下げた。
+- 新規プレハブと関連リソースの GUID 75 件の一意性、同一入力からの再生成、カタログとステーションの参照、Blender の弾体プレビューを確認。Workbench の Game スクリプトはコンパイルされたが、Steam 初期化エラーでインポート処理に進めなかった。新規 FBX と PNG の `.xob`／`.edds` 変換、ゲーム内の装着外観・発射・追尾は未確認。
+
+### 2026-12-20 空対空ミサイルの衝突判定と着弾通知
+
+- 近接判定の前に飛行区間の接触位置を調べ、手前や同位置に接触があればそちらを先に処理する。作動待ち時間中の空対空ミサイルの接触は不発として通知する。
+- 着弾・不発通知が消す弾体を発射機と通番で照合し、サーバーの通知と同じ通番を持つクライアントの機関砲弾を巻き込む不具合を修正した。
+- 兵装カタログが `gen_configs.py` の生成出力と一致することを確認した。
+
+## F-14B / F-15E の兵装ステーション
+
+F-14B は F-14A/B 共通の配置図に合わせた。1A・8A はグローブの外側レール、1B・8B は同じグローブパイロンの下。トンネルは前が 3・6、後ろが 4・5 の計4か所。2・7 は資料上の増槽位置で、今回の8つの兵装枠から外した。モデル上では AIM-7 / AIM-54 をトンネル内のナセル間に収め、前後で異なる機体下面に合わせてランチャーを成形した。[Heatblur F-14A/B 配置図](https://f14.manuals.heatblur.se/f14ab/stores/overview.html)
+
+F-15E の 1〜13 は MOD の選択番号。米空軍の配置図では主翼の左右それぞれで中央のパイロンと A/B の左右レールを区別し、胴体中心線を 5 と呼ぶ。MOD は翼の外側・中央・内側を左 1・2・3、右 9・8・7 とした。2・8 には翼パイロンの増槽も搭載でき、3・7 の爆弾と増槽は MOD の搭載範囲。資料に沿って機体右側に航法ポッド、左側に照準ポッドを置き、MOD ではそれぞれ 4 と 6 を割り当てた。6 のモデルは AN/AAQ-33 Sniper。[米空軍 F-15E 搭載例](https://www.airandspaceforces.com/PDF/AircraftAccidentReports/Documents/2011/032111_F-15E_Libya.pdf#page=14) [F-15E LANTIRN 左右配置](https://shipbucket.com/references/Squadron%20Signal%20books/epdf.pub_f-15-eagle-in-action.pdf#page=40)
+
+公開図の CFT は片側に内外2列の空対地位置を3か所ずつ持ち、空対空ランチャーも別位置にある。MOD は片側3か所へ集約し、10・13 を左右前部、11・12 を左右後部に割り当てた。11・12 の Mk-82 または GBU-38 の2発セットは、中部と後部の別々の取付面に1発ずつ配置する。AIM-120 と単発爆弾では前部または後部の共用取付面を使う。AN/AAQ-13 は航法ポッドの外観を表現する。[CFT の公開配置図](https://www.dror-aero.com/ac/satla%20fr.pdf#page=15)
+
+
+## Reforger の初期キー見直し
+
+[全アクションの変更前・変更後](docs/Keyboard_Audit.md)に、旧158件と追加した背景不透明度の操作を記録した。旧設定で右Altを使うのは19アクション・20割り当て。表示器輝度の 8／9 は旧conf上では単独キーだった。
+
+| 右Altを使っていた操作 | 旧 → 新 |
+| --- | --- |
+| 主電源 ON／OFF、双発機の表示器電源 | 右Alt + 5／6／7 → 右Shift + F1／F2／F3 |
+| エンジン始動・停止（2つの入力） | 右Alt + I／Home → 右Shift + I／Home |
+| 降機 | 右Alt + X → 右Ctrl + X |
+| 操縦席カーソル | 右Alt + J → 右Shift + F11 |
+| HUD輝度 −／＋、照明 夜側／昼側 | 右Alt + 8／9、F8／F9 → 右Shift + F7／F8、マイナス／等号 |
+| 気圧設定 −／＋ | 右Alt + 1／2 → 右Ctrl + F1／F2 |
+| 予備姿勢計のピッチ補正 −／＋、固定・解除 | 右Alt + 3／4／0 → 右Ctrl + F3／F4／F5 |
+| 選択方位 −／＋、選択コース −／＋ | 右Alt + ←／→、↓／↑ → 右Ctrl + コンマ／ピリオド、マイナス／等号 |
+
+- 標準の通知・投票と重なったレーダー距離 F8／F9 は右Ctrl + F7／F8へ移動した。課題・標準視点と重なった J／左Alt は Backslash／L へ移動した。車両の降車・ドア入力と重なった X／Z はエアブレーキ 5／ECM 6 に変更した。
+- 標準ヒント・インタラクトと重なった脚 G とフラップ F の別名を外し、PageUp／PageDown に揃えた。着艦フック H は右Ctrl + F11、歩兵の武器切替と重なった SOFLAM の V は Home に移動した。
+- 操縦席の空のカーソルメニューは閉じる・GM・チャット関連の標準入力だけを参照する。航空機と同時に有効になる汎用メニューの WASD・Q/E・矢印・R の競合を除いた。
+- 左クリック／ゲームパッド A の押下と長押しは単一のコックピット操作から読み取る。ゲームパッド B は投下入力を共有し、Y 長押し中は兵装切替として使う。停止中の降機、照準中のクリック、ゲームパッド追加操作は既存のコンテキスト優先順位と状態判定を使う。標準 UI のマウス入力と標準のパッド操作は別コンテキストで使われるため、標準との静的な衝突検査は同時に使うキーボード操作を対象にした。
+- 双発機の表示器輝度 8／9 は右Shift + F4／F5 に揃えた。背景不透明度の右Shift + Insert は右Shift + F6 の再割り当て可能な操作に移し、Insert は補助表示の切替に使う。
+- 左AltはReforger標準のフリールックに割り当てられている。Windows でも Alt + Tab、Alt + F4、Alt + Shift などの用途があるため、Flight Core の初期キーには左右のAltを採用しなかった。右側の修飾キーを先に押す組み合わせは Reforger の InputSourceCombo を使用した。[Bohemia Input Manager](https://community.bistudio.com/wiki/Arma_Reforger%3AInput_Manager) [Microsoft Windows キーボードショートカット](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) [Microsoft 言語入力の切替](https://support.microsoft.com/en-us/office/languages/switch-between-languages-using-the-language-bar)
+
+Flight Core 直下の `python -B compare_actions.py --vanilla <ゲームから抽出した chimeraInputCommon.conf>` で検証した。Steam ビルド 26639613 の標準設定を照合し、対象4プロジェクトの34件のconfで右Altが0件、現行159アクション・12コンテキストで同一コンテキスト内の重複が0件。`Flight Core/ISA Flight Core` にある同じアドオンGUIDの別チェックアウトも右Altの検索対象とし、現行の重複検査は実際に修正した親プロジェクトを対象にした。新しい割り当てのゲーム内操作と既存のユーザー設定への適用は未確認。
+
+
+## 初期入力の再設計
+
+- 標準の G 無線メニュー・ヒントを優先し、脚・フラップ・エアブレーキを上段の 3／4／5、スロットル減／増を 1／2 にした。目標の指定・解除は I／O と側面ボタン、距離変更は 7／8。エンジン始動は F4、発射・投下は F5、兵装選択は K と側面ボタン。
+- 双発機のバッテリーのみを右Ctrl＋F6に追加した。計器・照明の増減は同じキーに右Shift／右Ctrlを組み合わせる。レーダー距離はF-16Cの前席でも操作できる。
+- 無線メニュー、チャット、通常のメニュー表示中は操縦席・後席・降機の入力を休止する。マウス左は照準中の引き金とスイッチ操作を一つの入力で扱う。パッドはL3を先に押す操作へ移し、発射、兵装切替、停止時の降機を別の組み合わせにした。
+- Steamビルド26639613の標準・同梱コンテンツ、導入済みMOD、ワークスペース内のISA MODを `compare_actions.py --game-addons` で照合した。右Alt・同時コンテキストの重複・外部の初期割り当てとの重複は0件。F-14B／F-15E／F-16CのWorkbenchコンパイルを確認した。実機入力と、保存済みの個人割り当てへの反映は未確認。[用途別一覧](docs/Keyboard.md) [割り当て監査](docs/Keyboard_Audit.md)
+
+## 操縦席の左手操作を見直し
+
+兵装選択をKからVに移し、前席の兵装選択専用コンテキストで受け取るようにした。歩兵と標準車両の兵装操作が有効な間はそちらを優先する。左Altは標準カメラが単独で保持を受け取るため、コンボにも使わず左Ctrlへ移した。左Ctrl＋1〜5は兵装モード、Q／Eは距離、F／Zは目標指定・解除、VはSOI、Rは双発機のレーダー画面、Tabは補助表示、Bは駐機ブレーキ。7／8とI／Oも使える。
+
+生成結果をビルド26639613の標準・他MODと再照合した。右Alt、同一・同時コンテキストの重複、外部の初期割り当てとの衝突は各0件。3機種のWorkbenchコンパイルを確認した。左Altの判定は標準設定とコンボ仕様に基づくもので、実機入力による確認は未実施。[割り当て監査](docs/Keyboard_Audit.md)
+
+## Carrier Ops の初期キー
+
+左Ctrl＋F6でLSOメニュー、F7で監視・進入表示、F8でカタパルト班の要請・取消。左Ctrl＋F9は未割り当て。F-14Bの着艦フックは右Ctrl＋F11。
+
+ローンチバーの操縦席スイッチと操作項目を撤去。Carrier Opsの `SetCatapultPhase` が `COUPLING` で展開を始め、射出完了・取消で `FREE` に戻して収納する。F-14Bはフェーズを `ISA_FC_AircraftComponent.SetLaunchBarDown(bool)` に渡す。連結中はCarrier Opsのバー表示を優先し、そのモデルがない場合は機体側のアニメーションを使う。
+
+`compare_actions.py --game-addons` でローカルのReforgerと導入済みMODを照合。167アクション・15コンテキストで、同一・同時コンテキストの重複と標準・MODとの衝突は各0件。[操作一覧](docs/Keyboard.md)
+
+## F-14Bの艦上連携を分離
+
+通常の `ISA_F14B.et` はゲーム本体とFlight Coreを読み込む。独立のCarrier Bridge案は廃止し、艦上機 `ISA_F14B_Carrier.et`、アダプター、機体プロファイル、カタパルト要請アクションを既存のCarrier Opsへ渡す。依存方向はCarrier OpsからF-14BとFlight Core。Flight Coreはローンチバー、フック先端と接地状態などの機体APIと、左Ctrl＋F6〜F8を含む汎用の艦上運用入力を持つ。
+
+艦上機のプレハブGUID `21FA80AB136348E8` を保持した。取り込み側で艦上運用キーのアクション名と自己テストの機体参照を更新する。[ファイル配置と引き継ぎ](../_handoff_CarrierOps_F14B/MANIFEST.md)
+
+## ????????????
+
+?????? `Language/ISA_*_Strings.st` ???? `Target_en_us` ????? `Target_ja_jp` ?????????????????? `ISA_FC_*`????????? `ISA_F14B_*`?`ISA_F15E_*`?`ISA_F16C_*` ??????
+
+1. ??????? `.st` ?????? GUID ? ID ?????????????? `%1` ???????????????????????? `|` ????????????????
+2. ????????????? `#` ?????????????????????? `_Config_` ??? ID ???????????????????????????????????????????? `WidgetManager.Translate` ??????
+3. Flight Core ? `python -B tools/localization.py` ??????????????? `.conf` ???????`python -B tools/localization.py --check` ??????????? `addon.gproj` ????????????????
+4. Workbench ????????? Resource Manager ????????????????????????????????????????????????????????Workshop ???????????? `WORKSHOP_DESCRIPTION.txt` ??????
+
+[Bohemia Interactive ?????????](https://community.bistudio.com/wiki/Arma_Reforger%3AMod_Localisation) ? [WidgetManager API](https://community.bistudio.com/wikidata/external-data/arma-reforger/EnfusionScriptAPIPublic/interfaceWidgetManager.html)
+
+## ???? API?ICLS?
+
+`ISA_FC_AircraftComponent.SetApproachGuidance(verticalDevDeg, lateralDevDeg, clearance, waveOffLit)` ??????????????????????????????????????????????????????? `verticalDevDeg` ??????????????? `lateralDevDeg` ????????????????????? ?0.7??? ?2.5??
+
+`ISA_FC_ApproachClearance` ? `0 = NONE`?`1 = CLEARED`?`2 = HOLD`?`3 = WAVE_OFF`?`waveOffLit` ? `true` ?????????????????????
+
+`IsApproachGuidanceActive()` ? `true` ???`GetApproachVerticalDevDeg()`?`GetApproachLateralDevDeg()`?`GetApproachClearance()`?`IsApproachWaveOffLit()` ????????????????????????1.0?????????????????? `SetApproachGuidance()` ??????????????????????????????? `ClearApproachGuidance()` ?????????????????????????????
+
+## F-15E の翼上面の水蒸気雲
+
+- `m_bWingVapour` は既定で無効。F-15E の `m_bStrakes` は `0` とし、`airframe.json` で翼上面の水蒸気雲を有効にする。右側の中心は機体座標 `3.05 2.72 -1`。左側は `Vector(-wing[0], wing[1], wing[2])` で X 軸を反転する。Enfusion では `vector[i] += ...` のような複合代入を使わない。
+- 空中かつ速度が 80 m/s を超えると、雨・高度で湿度補正した荷重 4.5〜8 G と迎角 9〜16° の `Share` の積を平滑化して左右に表示する。既存粒子を翼上面に収まるよう縮め、各クライアントが既存の機体状態、距離制限、LOD に従って描画する。飛行状態で自動発生し、右Altを含むキー操作は不要。
+
+## コックピット HUD の視差とアイボックス
+
+- HUD は `ISA_FC_Hud.c` の画面上の Canvas と TextWidget で描く。従来もカメラの眼から機体方向に投影し、眼位置から求めた矩形でクリップしていた。MFD とコックピット計器の面は `ISA_FC_Cockpit.c` の `RTTextureWidget` を使い、MFD 内の映像は `ISA_FC_Mfd.c` の `RenderTargetWidget` で描く。
+- `ISA_FC_Camera.c` のマウス視点は頭の横移動、下向き時の前進、上下移動を機体座標で通知する。HUD は描画カメラのワールド座標を投影の起点にし、ガラスの範囲には通知された眼位置を使う。標準カメラの場合は描画カメラを機体座標へ変換する。この変更ではヘッドトラッカーの入力経路を追加していない。
+- FPM、水平線、ピッチラダー、ヘディング目盛り、ILS/ICLS 針は眼から方向ベクトルを投影する。位置を持つ目標・シーカーのマーカーは描画カメラの眼からその点への視線を使う。FPM のドリフト固定モードと目盛りの縮尺は従来どおり。方向シンボルは TFOV と傾いたコンバイナーの縁でクリップする。速度・高度・G などの固定計器は基準眼からガラス上に配置し、その位置を現在の眼に再投影する。
+- `m_vDesignEye` は機体座標の基準眼位置。未指定時は `m_vEye` を使う。`m_vHudEyeBoxHalf` は基準眼から左右・上下・前後への半寸法で、各軸の 75% からフェードし、境界で HUD が消える。軸が 0 ならその軸での制限を省く。`m_vHudTfov` の X/Y は基準眼から見たガラスの角度中心を基準とする水平・垂直の全角で、0 の軸はガラスから導出する。ガラスの形状は `m_fHudX`、`m_fHudHalf`、`m_fHudBottom/Top`、`m_fHudZ`、`m_fHudBottomZ/TopZ` で調整する。基準眼での配置はコックピット変更時に計算する。
+
+各機の値は既存モデル用のガラス座標と通常視点（`m_vEye` から 0.063 m 下）を基にした初期値。アイボックスと TFOV は推定値で、機内表示は未確認。
+
+| 機体 | 基準眼 X/Y/Z [m] | アイボックス半寸法 X/Y/Z [m] | TFOV 水平×垂直 [°] |
+| --- | --- | --- | --- |
+| F-14B | 0 / 3.257 / 5.78 | 0.105 / 0.105 / 0.15 | 18 × 15 |
+| F-15E | 0 / 3.37257 / 6.91615 | 0.13 / 0.125 / 0.16 | 22 × 20 |
+| F-16C | 0 / 2.83 / 4.362 | 0.075 / 0.11 / 0.115 | 16 × 21 |
+
+## F-16C の低速ロール制御
+
+- `ISA_FC_FlightModel.c` の `StepControls` はスティックをロールレート指令に変換し、実ロールレートとの差から角加速度を求める。従来は上限が基本 308°/s、脚展開時でも約 169°/s（`308 × 0.55`）で、動圧補正は角加速度にだけ掛かり、F-16C では 2,500 Pa（海面相当で約 230 km/h）ですでに最大だった。応答時定数も 0.2 秒で一定だった。`StepAir` の空力と `ISA_FC_Airframe.c` の舵面アニメーションはこの指令を制限しない。車輪・地面接触などのモーメントは角加速度に別途加わる。
+- NASA TP-1538（本文 p. 18–19）は、F-16 を基にした試験モデルの最大指令 308°/s と、動圧・迎角・水平尾翼舵角を組み合わせて最小 80°/s まで絞る試験則を記載している。低動圧側の補正は 10,500 Pa 未満。F-16C/D 飛行規程 Fig. 1-44 は巡航の制限が 250 kt 未満と 15° 超で強まること、離着陸ゲインの固定上限が巡航最大値の約半分であることを示す。本 MOD ではその半分を脚展開時の上限に使い、低動圧・高迎角では既存の簡易飛行モデルに合わせてさらに絞る。下記の 0.32、0.65、0.30 秒と 1,900 Pa はゲーム用の調整値。純粋な離着陸ゲインの固定上限と、約 200 km/h での指令上限を区別する。[NASA TP-1538](https://ntrs.nasa.gov/api/citations/19800005879/downloads/19800005879.pdf#page=25) · [T.O. GR1F-16CJ-1, Fig. 1-44](https://info.publicintelligence.net/HAF-F16.pdf#page=140)
+
+| 機体データ | F-16C | 作用 |
+| --- | ---: | --- |
+| `m_fRollLowPressure` / `m_fRollFullPressure` | 1,900 / 10,500 Pa | 約 200 km/h 相当から約 255 kt EAS まで動圧に対して線形補間。既定の `m_fRollFullPressure = 0` で従来の制御を使用 |
+| `m_fLowPressureRoll` | 0.32 | 低動圧側のレート倍率。高動圧側は 1 |
+| `m_fLowPressureRollCommandTime` | 0.30 s | スティックから指令への一次遅れ。高動圧側で 0 秒。既存のレート追従ゲインは同じ |
+| `m_fFlapRoll` / `m_fGearRoll` | 0.65 / 0.50 | フラップと脚の実展開量から求めた倍率の厳しい方を適用。脚の格納側は CAT I/III の倍率から補間 |
+
+全舵の指令上限は、200 km/h 相当・低迎角で脚フラップとも格納なら約 99°/s、脚展開なら約 49°/s。150 kt 相当・脚展開・低迎角では約 71°/s。高動圧のクリーンな CAT I では 308°/s。既存の迎角補正は絶対迎角 12〜28° で倍率 1 から `m_fHighAoaRoll`（F-16C は既定の 0.4）へ下がり、飛行経路まわりのロール協調制限も作用する。操作キーの追加は不要。
+
+## 3人称カメラのロール追従
+
+- Flight Core 機の外部視点は、機体の右・上・前の軸に標準フリールックの回転を合成する。バンク中も機体は画面内で同じ向きを保ち、地平線が傾く。機体姿勢のオイラー角は使わないため、上昇・降下が垂直に近いときや背面でも同じ計算で追従する。
+- 機体データの `m_fChaseRollFollow`（0〜1、既定 1）はロール応答を調整する。1 は即時の完全追従、0 と 1 の間はロールだけを平滑化、0 は標準の外部視点。1人称カメラとキー割り当ては従来どおり。

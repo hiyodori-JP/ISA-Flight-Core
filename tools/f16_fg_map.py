@@ -7,6 +7,7 @@ how, when given:
 otherwise the object is cut out and moves: as FlightGear's own animation of it says, or, where FlightGear leaves it
 still, like the nearest switch of the same make on the same panel that it does move (a press into the panel for a
 button, a turn about the face for a knob).
+
 """
 
 _MFD_OSB = {}
@@ -62,7 +63,7 @@ SWITCHES = {
     "GEAR": (LA, "gear_lever"), "JETTISON": (LA, "EMER_JETT"), "DN_LOCK": (LA, "DN-LOCK-REL", "static"),
     # the left console
     "OVRD": (LC, "SW_MPO"), "JFS": (LC, "SW_JET_FUEL"), "ENG_CONT": (LC, "eec-switch"),
-    "MAX_POWER": (LC, "SW_MAX_POWER"), "EPU": (LC, "SW_EPU"), "FLCS": (LC, "SW_FLCS_TEST"),
+    "MAX_POWER": (LC, "SW_MAX_POWER"), "FLCS": (LC, "SW_FLCS_TEST"),
     "BATT": (LC, "dim-reset"), "MAIN_PWR": (LC, "SW_MAIN_POWER"), "CAUTION2": (LC, "CAUTION_RESET"),
     "MASTER": (LC, "SW_MASTER_FUEL"), "TANK_INERT": (LC, "SW_TANK_INERTING"), "ENG_FEED": (LC, "SW_KNOB_ENG_FEED"),
     "AIR_REFUEL": (LC, "SW_AIR_REFUEL"), "DIGITAL": (LC, "SW_DBU"), "ALT_FLAPS": (LC, "SW_ALT_FLAPS_50"),
@@ -103,6 +104,7 @@ SWITCHES = {
     "STK_TMS_DN": ("F-16-FS.ac", "Target-Man", "static"), "STK_TMS_RT": ("F-16-FS.ac", "Target-Man", "static"),
     "STK_DMS": ("F-16-FS.ac", "Display-Man", "static"), "STK_MSL": ("F-16-FS.ac", "Missile-Step", "static"),
     "STK_CMS": ("F-16-FS.ac", "Counter-Measures", "static"), "STK_FOV": ("F-16-FS.ac", "Pinky", "static"),
+    "STK_MSL": ("F-16-FS.ac", "Missile-Step", "static"),
 }
 
 for _side, _src in (("L", "mfd.ac"), ("R", "mfd-r.ac")):

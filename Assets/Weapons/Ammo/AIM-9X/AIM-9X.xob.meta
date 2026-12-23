@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4DA130}Assets/Weapons/Ammo/AIM-9X/AIM-9X.xob"
+ Name "{6C2F1A7E9B4DA130}ISA Flight Core/Assets/Weapons/Ammo/AIM-9X/AIM-9X.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4DA131}" {
      SourceMaterial "ISA_FC_AIM9X"
-     AssignedMaterial "{6C2F1A7E9B4DA120}Assets/Weapons/Ammo/AIM-9X/Data/ISA_FC_AIM9X.emat"
+     AssignedMaterial "{6C2F1A7E9B4DA120}ISA Flight Core/Assets/Weapons/Ammo/AIM-9X/Data/ISA_FC_AIM9X.emat"
     }
    }
    MeshParams {

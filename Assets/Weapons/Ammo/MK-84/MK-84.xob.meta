@@ -1,11 +1,11 @@
 MetaFileClass {
- Name "{6C2F1A7E9B4D6130}Assets/Weapons/Ammo/MK-84/MK-84.xob"
+ Name "{6C2F1A7E9B4D6130}ISA Flight Core/Assets/Weapons/Ammo/MK-84/MK-84.xob"
  Configurations {
   FBXResourceClass PC {
    MaterialAssigns {
     MaterialAssignClass "{6C2F1A7E9B4D6131}" {
      SourceMaterial "ISA_FC_MK84"
-     AssignedMaterial "{6C2F1A7E9B4D6120}Assets/Weapons/Ammo/MK-84/Data/ISA_FC_MK84.emat"
+     AssignedMaterial "{6C2F1A7E9B4D6120}ISA Flight Core/Assets/Weapons/Ammo/MK-84/Data/ISA_FC_MK84.emat"
     }
    }
    MeshParams {
