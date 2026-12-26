@@ -140,6 +140,30 @@ class ISA_FC_Airframe
 	protected float m_fNozzleLeft, m_fNozzleRight;
 	protected float m_fTime = -1;                  // [ms]
 
+	protected bool m_bEjected;
+
+	//! The canopy and the seats have left with their occupants
+	void HideEjected(ISA_FC_EjectionData ejection)
+	{
+		if (m_bEjected)
+			return;
+		m_bEjected = true;
+		Hide(ejection.m_sCanopyAttachment);
+		if (!ejection.m_aSeats)
+			return;
+		foreach (ISA_FC_EjectionSeatData seat : ejection.m_aSeats)
+			Hide(seat.m_sAttachment);
+	}
+
+	protected void Hide(string attachment)
+	{
+		if (attachment.IsEmpty())
+			return;
+		IEntity part = FindAttachment(attachment);
+		if (part)
+			part.ClearFlags(EntityFlags.VISIBLE, true);
+	}
+
 	IEntity FindAttachment(string attachment)
 	{
 		for (int i = 0; i < m_aEntities.Count(); i++)

@@ -708,6 +708,38 @@ class ISA_FC_LampData
 	float m_fCone;
 }
 
+//! One seat that is thrown out
+[BaseContainerProps()]
+class ISA_FC_EjectionSeatData
+{
+	[Attribute("Pilot", desc: "Compartment of its occupant")]
+	string m_sSlot;
+	[Attribute("", desc: "Attachment name of the seat in the moving airframe parts. It leaves with the occupant. Empty: no seat is seen")]
+	string m_sAttachment;
+	[Attribute("0", desc: "Leaves this long after the handle is pulled [s]")]
+	float m_fDelay;
+}
+
+//! See docs/Ejection.md
+[BaseContainerProps()]
+class ISA_FC_EjectionData
+{
+	[Attribute(desc: "Seats, in the order they leave")]
+	ref array<ref ISA_FC_EjectionSeatData> m_aSeats;
+	[Attribute("", desc: "Attachment name of the canopy in the moving airframe parts. Empty: nothing flies off")]
+	string m_sCanopyAttachment;
+	[Attribute("", UIWidgets.ResourcePickerThumbnail, desc: "Parachute; empty for the core's own", params: "et")]
+	ResourceName m_sParachute;
+	[Attribute("20", desc: "Speed the rocket adds, along the aircraft's up [m/s]")]
+	float m_fSeatSpeed;
+	[Attribute("2.5", desc: "Starts this far above the seat [m]")]
+	float m_fClearance;
+	[Attribute("1.5", desc: "Time until the parachute begins to open [s]")]
+	float m_fFreeFall;
+	[Attribute("15", desc: "Speed the canopy is thrown off with [m/s]")]
+	float m_fCanopySpeed;
+}
+
 [BaseContainerProps(configRoot: true)]
 class ISA_FC_AircraftData
 {
@@ -749,6 +781,21 @@ class ISA_FC_AircraftData
 	ref array<ref ISA_FC_LampData> m_aLights;
 	[Attribute(desc: "What the pilot's hands hold. Left out: the hands stay as the seat's animation has them")]
 	ref ISA_FC_HandsData m_Hands;
+	[Attribute(desc: "Ejection seats, set off by the cockpit switch FC_EJECT. Left out: the aircraft has none")]
+	ref ISA_FC_EjectionData m_Ejection;
+
+	//! The first moving part with that attachment name. \return null if there is none
+	ISA_FC_PartData FindPart(string attachment)
+	{
+		if (!m_aParts || attachment.IsEmpty())
+			return null;
+		foreach (ISA_FC_PartData part : m_aParts)
+		{
+			if (part.m_sAttachment == attachment)
+				return part;
+		}
+		return null;
+	}
 
 	bool HasClickableCockpit()
 	{

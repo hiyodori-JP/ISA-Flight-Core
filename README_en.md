@@ -14,7 +14,7 @@ The MFD and RWR overlays start enabled. ENG, SYS and parking brake status are av
 
 ## Contributing
 
-Keep aircraft definitions and assets in standalone aircraft add-ons. Flight Core accepts contributions to shared behavior, finished instruments and displays, verification of aircraft-specific systems, and reusable assets. [Contribution guide](CONTRIBUTING.md) ? [Cockpit instruments](docs/Cockpit_Instruments.md) ? [Exterior lights](docs/Exterior_Lights.md)
+Keep aircraft definitions and assets in standalone aircraft add-ons. Flight Core accepts contributions to shared behavior, finished instruments and displays, verification of aircraft-specific systems, and reusable assets. [Contribution guide](CONTRIBUTING.md) ? [Cockpit instruments](docs/Cockpit_Instruments.md) ? [Exterior lights](docs/Exterior_Lights.md) · [Ejection seats](docs/Ejection.md)
 
 ## Licensing
 
