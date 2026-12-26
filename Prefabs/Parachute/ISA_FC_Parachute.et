@@ -1,0 +1,86 @@
+Vehicle {
+ ID "6C2F1A7E9B4DEC50"
+ components {
+  SignalsManagerComponent "{6C2F1A7E9B4DEC51}" {
+  }
+  ControllersManagerComponent "{6C2F1A7E9B4DEC52}" {
+  }
+  ISA_FC_ParachuteComponent "{6C2F1A7E9B4DEC53}" {
+  }
+  Hierarchy "{6C2F1A7E9B4DEC54}" {
+  }
+  SCR_VehicleCameraDataComponent "{6C2F1A7E9B4DEC55}" {
+   m_fHeight 1.5
+   m_fBobScale 0
+   m_fShakeScale 0
+   m_fDist_Max 8
+   m_fDist_Min 5
+   m_fDist_Desired 6
+   m_fFOV_SpeedAdjustMax 0
+   m_fRollFactor 0
+   m_fPitchFactor 0
+   m_pPivot PointInfo "{6C2F1A7E9B4DEC56}" {
+    Offset 0 1.5 0
+   }
+  }
+  SCR_BaseCompartmentManagerComponent "{6C2F1A7E9B4DEC57}" {
+   DoorInfoList {
+    CompartmentDoorInfo "{6C2F1A7E9B4DEC58}" {
+     ContextName "chute"
+     EntryPositionInfo PointInfo "{6C2F1A7E9B4DEC59}" {
+      Offset 0.8 0 0
+     }
+     ExitPositionInfo PointInfo "{6C2F1A7E9B4DEC5A}" {
+      Offset 0.8 0 0
+     }
+     ExitTeleportPositionInfo PointInfo "{6C2F1A7E9B4DEC5B}" {
+      Offset 0.8 0.2 0
+     }
+    }
+   }
+   CompartmentSlots {
+    CargoCompartmentSlot Pilot : "{9BD4548866DA1807}Prefabs/Vehicles/Core/Configs/CargoCompartment_Base.conf" {
+     GetOutAction SCR_GetOutAction "{4DB1774CBBEDBE22}" {
+      ParentContextList {
+       "chute"
+      }
+     }
+     PassengerPositionInfo EntitySlotInfo "{3A1C8DBFB27CE3A1}" {
+      Offset 0 0 0
+     }
+     SeatType 1
+     DoorInfoList {
+      0
+     }
+    }
+   }
+  }
+  ActionsManagerComponent "{6C2F1A7E9B4DEC5C}" {
+   ActionContexts {
+    UserActionContext "{6C2F1A7E9B4DEC5D}" {
+     ContextName "chute"
+     Position PointInfo "{6C2F1A7E9B4DEC5E}" {
+      Offset 0 1 0
+     }
+     Radius 1.5
+    }
+   }
+  }
+  VehicleAnimationComponent "{6C2F1A7E9B4DEC5F}" {
+   AnimGraph "{FA439A24DBFB7E5C}Assets/Vehicles/Wheeled/UAZ469/workspaces/UAZ.agr"
+   AnimInstance "{8ABBE281172915CA}Assets/Vehicles/Wheeled/UAZ469/workspaces/UAZ_vehicle.asi"
+   StartNode "VehicleMasterControl"
+   AnimInjection AnimationAttachmentInfo "{6C2F1A7E9B4DEC60}" {
+    AnimGraph "{FA439A24DBFB7E5C}Assets/Vehicles/Wheeled/UAZ469/workspaces/UAZ.agr"
+    AnimInstance "{33E7ECD51715F4CE}Assets/Vehicles/Wheeled/UAZ469/workspaces/UAZ_player.asi"
+    BindingName "Vehicle"
+   }
+   AutoVariablesBind 1
+  }
+  RplComponent "{6C2F1A7E9B4DEC61}" {
+   "Rpl State Override" Runtime
+   "Parent Node From Parent Entity" 0
+  }
+ }
+ coords 0 0 0
+}

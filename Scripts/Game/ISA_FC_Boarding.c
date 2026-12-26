@@ -98,6 +98,11 @@ modded class SCR_CharacterControllerComponent
 	//------------------------------------------------------------------------------------------------
 	protected bool ISA_FC_Busy()
 	{
+		// hanging from a parachute he may not leave, on his way from the aircraft to it he may
+		if (ISA_FC_ParachuteComponent.IsHanging(GetOwner()))
+			return true;
+		if (ISA_FC_Ejection.s_bTransfer || ISA_FC_ParachuteComponent.IsAwaited(GetOwner()))
+			return false;
 		ChimeraCharacter character = ChimeraCharacter.Cast(GetOwner());
 		if (!character)
 			return false;
