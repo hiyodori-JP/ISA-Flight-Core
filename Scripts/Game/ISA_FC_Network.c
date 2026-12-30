@@ -271,7 +271,7 @@ modded class SCR_PlayerController
 		IEntity me = GetControlledEntity();
 		if (!me || vector.Distance(me.GetOrigin(), spot) > 40000)
 			return;
-		ISA_FC_Laser.s_Server.Put(GetPlayerId(), spot, code);
+		ISA_FC_Laser.Server().Put(GetPlayerId(), spot, code);
 	}
 
 	void ISA_FC_SendSpot(int owner, vector position, int code)
@@ -282,7 +282,7 @@ modded class SCR_PlayerController
 	[RplRpc(RplChannel.Unreliable, RplRcver.Owner)]
 	protected void ISA_FC_RpcDo_Spot(int owner, vector position, int code)
 	{
-		ISA_FC_Laser.s_Heard.Put(owner, position, code);
+		ISA_FC_Laser.Heard().Put(owner, position, code);
 	}
 
 	//------------------------------------------------------------------------------------------------

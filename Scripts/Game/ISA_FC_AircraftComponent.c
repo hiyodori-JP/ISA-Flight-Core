@@ -134,7 +134,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected bool m_bWreckShown;
 
 	// armament
-	protected static ref array<ISA_FC_AircraftComponent> s_aAll = {};
+	protected static ref array<ISA_FC_AircraftComponent> s_aAll;
 	protected ref ISA_FC_Loadout m_Loadout;
 	protected float m_fFrontalSection;
 	protected ref ISA_FC_Sensor m_Sensor;
@@ -348,6 +348,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	//! Every aircraft of this mod in the world
 	static array<ISA_FC_AircraftComponent> All()
 	{
+		if (!s_aAll)
+			s_aAll = {};
 		return s_aAll;
 	}
 
@@ -470,7 +472,12 @@ class ISA_FC_AircraftComponent : ScriptComponent
 					m_State.m_Twin.m_bApuFitted = true;
 			}
 		}
-		s_aAll.Insert(this);
+		All().Insert(this);
+		// other addons may read these four directly: they are there from the first aircraft on
+		ISA_FC_Laser.Server();
+		ISA_FC_Laser.Heard();
+		ISA_FC_Contacts.Targets();
+		ISA_FC_Threats.Threats();
 		m_fHealth = m_Data.m_Structure.m_fHitPoints;
 		if (m_Data.m_Combat)
 		{
@@ -527,7 +534,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			m_HurtFire.Stop();
 		if (m_Lights)
 			m_Lights.Delete();
-		s_aAll.RemoveItem(this);
+		All().RemoveItem(this);
 		foreach (IEntity hung : m_aHung)
 		{
 			if (hung)
@@ -2710,9 +2717,9 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		{
 			foreach (ISA_FC_Target seen : found)
 				ISA_FC_Contacts.Put(seen.m_Id, seen.m_vPosition, seen.m_vVelocity, seen.m_vForward, seen.m_iFlags);
-			ISA_FC_Laser.s_Server.Prune();
-			foreach (ISA_FC_Spot lit : ISA_FC_Laser.s_Server.m_aSpots)
-				ISA_FC_Laser.s_Heard.Put(lit.m_iOwner, lit.m_vPosition, lit.m_iCode);
+			ISA_FC_Laser.Server().Prune();
+			foreach (ISA_FC_Spot lit : ISA_FC_Laser.Server().m_aSpots)
+				ISA_FC_Laser.Heard().Put(lit.m_iOwner, lit.m_vPosition, lit.m_iCode);
 			return;
 		}
 		SCR_PlayerController controller = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(player));
@@ -2720,8 +2727,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			return;
 		foreach (ISA_FC_Target target : found)
 			controller.ISA_FC_SendContact(target.m_Id, target.m_vPosition, target.m_vVelocity, target.m_vForward, target.m_iFlags);
-		ISA_FC_Laser.s_Server.Prune();
-		foreach (ISA_FC_Spot spot : ISA_FC_Laser.s_Server.m_aSpots)
+		ISA_FC_Laser.Server().Prune();
+		foreach (ISA_FC_Spot spot : ISA_FC_Laser.Server().m_aSpots)
 			controller.ISA_FC_SendSpot(spot.m_iOwner, spot.m_vPosition, spot.m_iCode);
 	}
 

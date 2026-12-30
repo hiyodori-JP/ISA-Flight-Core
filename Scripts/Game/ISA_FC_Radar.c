@@ -506,7 +506,7 @@ class ISA_FC_Radar
 			return;
 		ISA_FC_Target best;
 		float nearest = ScaleMiles() * MILE;
-		foreach (ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach (ISA_FC_Target target : ISA_FC_Contacts.Targets())
 		{
 			if (target.m_Id == m_Rejected && m_fNow < m_fRejectedUntil)
 				continue;
@@ -565,7 +565,7 @@ class ISA_FC_Radar
 		float to = Math.Max(before, after) + BEAM_HALF;
 		if (ground)
 			m_Map.Paint(GetGame().GetWorld(), m_Own.m_vPosition, Level(m_Own), ScaleMiles() * MILE, from, to);
-		foreach (ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach (ISA_FC_Target target : ISA_FC_Contacts.Targets())
 		{
 			float az, el;
 			Angles(m_Own, target.At(m_fNow) - m_Own.m_vPosition, false, az, el);

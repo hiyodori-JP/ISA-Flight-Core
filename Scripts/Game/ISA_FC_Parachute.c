@@ -62,7 +62,7 @@ class ISA_FC_ParachuteComponent : ScriptComponent
 	protected static const float COLLAPSE_REACH = 6.5;
 	protected static const float BODY_CDA = 0.6;      // [m2] occupant and seat alone, about 50 m/s
 
-	protected static ref array<ISA_FC_ParachuteComponent> s_aAll = {};
+	protected static ref array<ISA_FC_ParachuteComponent> s_aAll;
 
 	// what the server tells everybody
 	[RplProp()]
@@ -138,17 +138,24 @@ class ISA_FC_ParachuteComponent : ScriptComponent
 
 	override void OnDelete(IEntity owner)
 	{
-		s_aAll.RemoveItem(this);
+		All().RemoveItem(this);
 		super.OnDelete(owner);
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected static array<ISA_FC_ParachuteComponent> All()
+	{
+		if (!s_aAll)
+			s_aAll = {};
+		return s_aAll;
+	}
+
 	//! On his way from the aircraft to a parachute
 	static bool IsAwaited(IEntity character)
 	{
 		if (!character)
 			return false;
-		foreach (ISA_FC_ParachuteComponent chute : s_aAll)
+		foreach (ISA_FC_ParachuteComponent chute : All())
 		{
 			if (chute && chute.m_Occupant == character && chute.m_fAlive < AWAIT && chute.m_eState != ISA_FC_EChute.LANDED)
 				return true;
@@ -161,7 +168,7 @@ class ISA_FC_ParachuteComponent : ScriptComponent
 	{
 		if (!character)
 			return false;
-		foreach (ISA_FC_ParachuteComponent chute : s_aAll)
+		foreach (ISA_FC_ParachuteComponent chute : All())
 		{
 			if (chute && chute.m_eState != ISA_FC_EChute.LANDED && ISA_VC_Crew.IsAboard(character, chute.GetOwner()))
 				return true;
@@ -278,7 +285,7 @@ class ISA_FC_ParachuteComponent : ScriptComponent
 	protected void Start(IEntity occupant)
 	{
 		m_bActive = true;
-		s_aAll.Insert(this);
+		All().Insert(this);
 		if (!occupant)
 			occupant = ISA_FC_Sensor.EntityOf(m_OccupantId);
 		m_Occupant = occupant;

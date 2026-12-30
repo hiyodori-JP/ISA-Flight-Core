@@ -210,7 +210,7 @@ class ISA_FC_TargetPod
 		vector way = Direction(eye);
 		float best = Math.Cos(Math.Max(0.4, View() * 0.2) * Math.DEG2RAD);
 		RplId found = RplId.Invalid();
-		foreach (ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach (ISA_FC_Target target : ISA_FC_Contacts.Targets())
 		{
 			if (target.IsAir() != m_bAir)
 				continue;
@@ -425,7 +425,7 @@ class ISA_FC_TargetPod
 			own = player.GetPlayerId();
 		if (m_bSpotFound)
 		{
-			ISA_FC_Spot held = ISA_FC_Laser.s_Heard.Of(m_iSpot);
+			ISA_FC_Spot held = ISA_FC_Laser.Heard().Of(m_iSpot);
 			if (held)
 			{
 				m_vPoint = held.m_vPosition;
@@ -440,7 +440,7 @@ class ISA_FC_TargetPod
 		}
 		vector way = Direction(eye);
 		float widest = Math.Cos(SEARCH * Math.DEG2RAD);
-		foreach (ISA_FC_Spot spot : ISA_FC_Laser.s_Heard.m_aSpots)
+		foreach (ISA_FC_Spot spot : ISA_FC_Laser.Heard().m_aSpots)
 		{
 			vector to = spot.m_vPosition - eye;
 			if (spot.m_iOwner == own || spot.m_iCode != ISA_FC_Laser.s_iLstCode || to.Length() > REACH || vector.Dot(to.Normalized(), way) < widest)

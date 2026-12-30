@@ -20,10 +20,17 @@ class ISA_FC_Threat
 //! Pilot's machine: what the server has told
 class ISA_FC_Threats
 {
-	static ref array<ref ISA_FC_Threat> s_aThreats = {};
+	static ref array<ref ISA_FC_Threat> s_aThreats;     // read it through Threats()
 	static bool s_bOn;       // the pilot has the receiver on, for its scope
 	static bool s_bLaunchSeen;   // the launch has been acknowledged on its button
 	protected static const float KEPT = 2;
+
+	static array<ref ISA_FC_Threat> Threats()
+	{
+		if (!s_aThreats)
+			s_aThreats = {};
+		return s_aThreats;
+	}
 
 	//! A mark ^ in front is an aircraft's: drawn with a hat, not as a letter
 	static string Symbol(int code)
@@ -63,7 +70,7 @@ class ISA_FC_Threats
 	static void Put(int id, vector position, int code, int level)
 	{
 		ISA_FC_Threat threat;
-		foreach (ISA_FC_Threat known : s_aThreats)
+		foreach (ISA_FC_Threat known : Threats())
 		{
 			if (known.m_iId == id)
 				threat = known;
@@ -72,7 +79,7 @@ class ISA_FC_Threats
 		{
 			threat = new ISA_FC_Threat();
 			threat.m_iId = id;
-			s_aThreats.Insert(threat);
+			Threats().Insert(threat);
 		}
 		// a radar that goes from searching to holding us has changed its state
 		if (level > threat.m_iLevel && !threat.m_bNew)
@@ -94,7 +101,7 @@ class ISA_FC_Threats
 		int seen = 0;
 		for (int level = ISA_FC_Threat.MISSILE; level >= ISA_FC_Threat.SEARCH; level--)
 		{
-			foreach (ISA_FC_Threat threat : s_aThreats)
+			foreach (ISA_FC_Threat threat : Threats())
 			{
 				if (threat.m_iLevel != level || !unknown && threat.m_sSymbol == "U")
 					continue;
@@ -110,7 +117,7 @@ class ISA_FC_Threats
 	static int Shown(bool unknown)
 	{
 		int count = 0;
-		foreach (ISA_FC_Threat threat : s_aThreats)
+		foreach (ISA_FC_Threat threat : Threats())
 		{
 			if (unknown || threat.m_sSymbol != "U")
 				count++;
@@ -121,11 +128,12 @@ class ISA_FC_Threats
 	static void Prune()
 	{
 		float now = ISA_FC_Sensor.Now();
-		for (int i = s_aThreats.Count() - 1; i >= 0; i--)
+		array<ref ISA_FC_Threat> threats = Threats();
+		for (int i = threats.Count() - 1; i >= 0; i--)
 		{
-			float age = now - s_aThreats[i].m_fTime;
+			float age = now - threats[i].m_fTime;
 			if (age > KEPT || age < -1)
-				s_aThreats.Remove(i);
+				threats.Remove(i);
 		}
 	}
 }
@@ -311,7 +319,7 @@ class ISA_FC_Warnings
 		FrameSlot.SetAnchorMin(m_wVision, 0, 0);
 		FrameSlot.SetAnchorMax(m_wVision, 1, 1);
 		FrameSlot.SetOffsets(m_wVision, 0, 0, 0, 0);
-		ISA_FC_Threats.s_aThreats.Clear();
+		ISA_FC_Threats.Threats().Clear();
 	}
 
 	void Delete()
@@ -510,7 +518,7 @@ class ISA_FC_Warnings
 		bool launched = false;
 		string holder;
 		bool missile = false;
-		foreach (ISA_FC_Threat threat : ISA_FC_Threats.s_aThreats)
+		foreach (ISA_FC_Threat threat : ISA_FC_Threats.Threats())
 		{
 			if (!on)
 				continue;

@@ -37,7 +37,7 @@ class ISA_FC_WheelMenu
 	protected static const int TEXT = 0xFFF1F6F8;
 	protected static const int DISABLED = 0xFFA9B2BA;
 
-	protected static ref array<ref ISA_FC_WheelMenuProvider> s_aProviders = {};
+	protected static ref array<ref ISA_FC_WheelMenuProvider> s_aProviders;
 	protected static ISA_FC_WheelMenu s_Focus;
 
 	protected IEntity m_Aircraft;
@@ -55,15 +55,22 @@ class ISA_FC_WheelMenu
 	protected string m_sHintDevice;
 	protected float m_fNotice;
 
+	protected static array<ref ISA_FC_WheelMenuProvider> Providers()
+	{
+		if (!s_aProviders)
+			s_aProviders = {};
+		return s_aProviders;
+	}
+
 	static void Register(ISA_FC_WheelMenuProvider provider)
 	{
-		if (provider && s_aProviders.Find(provider) < 0)
-			s_aProviders.Insert(provider);
+		if (provider && Providers().Find(provider) < 0)
+			Providers().Insert(provider);
 	}
 
 	static void Unregister(ISA_FC_WheelMenuProvider provider)
 	{
-		s_aProviders.RemoveItem(provider);
+		Providers().RemoveItem(provider);
 	}
 
 	static bool HasFocus()
@@ -155,7 +162,7 @@ class ISA_FC_WheelMenu
 	{
 		Close();
 		string title = "#ISA_FC_WheelMenu_Title";
-		foreach (ISA_FC_WheelMenuProvider provider : s_aProviders)
+		foreach (ISA_FC_WheelMenuProvider provider : Providers())
 		{
 			if (!provider.IsAvailable(m_Aircraft))
 				continue;
@@ -220,7 +227,7 @@ class ISA_FC_WheelMenu
 	{
 		ISA_FC_WheelMenuProvider provider = item.m_Provider;
 		reason = "#ISA_FC_WheelMenu_Unavailable";
-		if (!provider || s_aProviders.Find(provider) < 0 || !provider.IsAvailable(m_Aircraft) || item.m_iIndex >= provider.GetItemCount())
+		if (!provider || Providers().Find(provider) < 0 || !provider.IsAvailable(m_Aircraft) || item.m_iIndex >= provider.GetItemCount())
 			return false;
 
 		item.m_sLabel = provider.GetItemLabel(item.m_iIndex);

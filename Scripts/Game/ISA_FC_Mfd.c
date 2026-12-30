@@ -29,7 +29,7 @@ class ISA_FC_Mfd
 	protected static const float MARGIN = 16;
 	protected static const float GAP = 10;
 	protected static const float SCOPE_SIZE = 220;
-	protected static const ref array<float> OPACITIES = {1, 0.55, 0.3, 0.8};
+	protected static ref array<float> s_aOpacities;
 	protected static int s_iOpacity = 1;
 	protected bool m_bPainted;
 	protected bool m_bCockpitTarget;
@@ -56,16 +56,9 @@ class ISA_FC_Mfd
 	// the caution panel, row by row; | breaks a name over two lines
 	// FlightGear's caution panel (its *_unlit lamps), where each lamp is on the panel's cell (gen_f16_cockpit "caution"):
 	// the fault each stands for, "" for those no fault lights; centres in the cell's 256 x 128
-	protected static const ref array<string> CAUTIONS = {"", "", "", "ADC", "AFT|FUEL LOW", "ATF NOT|ENGAGED", "ANTI|SKID",
-		"AVIONICS|FAULT", "BUC", "CADC", "CABIN|PRESS", "ECM", "EEC", "ELEC SYS", "ENGINE|FAULT", "EQUIP|HOT", "FLCS|FAULT",
-		"FUEL/OIL|HOT", "FWD|FUEL LOW", "HOOK", "IFF", "INLET|ICING", "LE FLAPS", "NUCLEAR", "NWS|FAIL", "OVERHEAT", "OBOGS",
-		"PROBE HEAT", "RADAR|ALT", "SEAT NOT|ARMED", "SEC", "STORES|CONFIG"};
-	protected static const ref array<float> CAUTION_X = {97.4, 153.6, 209.7, 43.2, 99.6, 155.8, 212.3, 156.2, 98.5, 42.5,
-		211.2, 154.3, 98.9, 42.1, 41.4, 155.1, 43.6, 98.1, 100.0, 211.9, 154.7, 41.7, 42.9, 210.4, 211.5, 99.2, 210.8, 210.1,
-		155.4, 97.8, 41.0, 153.9};
-	protected static const ref array<float> CAUTION_Y = {22.0, 21.3, 20.6, 94.0, 93.3, 92.6, 103.6, 104.4, 57.4, 70.0, 67.9,
-		45.2, 69.3, 58.1, 34.7, 68.6, 105.8, 45.9, 105.1, 91.9, 56.7, 46.6, 82.1, 44.5, 79.9, 81.4, 56.0, 32.6, 80.6, 34.0,
-		22.7, 33.3};
+	protected static ref array<string> s_aCautions;
+	protected static ref array<float> s_aCautionX;
+	protected static ref array<float> s_aCautionY;
 	// the render target has no see-through (its alpha is not used): every lamp is drawn whole, its lens and legend,
 	// over FlightGear's painted one
 	// the screens' colours come out lighter than drawn (darks especially): an unlit lens is drawn black
@@ -171,7 +164,7 @@ class ISA_FC_Mfd
 	protected bool m_bHsdControlPage2;
 	protected bool m_bDtePage2;
 	protected static const int HSD_RING = 0xFFDC47DE;
-	protected static const ref array<string> HSI_NOTES = {"PLS/NAV", "NAV", "TACAN", "PLS/TACAN"};
+	protected static ref array<string> s_aHsiNotes;
 	protected bool m_bHsdCoupled;              // CPL: the HSD's range follows the FCR's
 	protected bool m_bGunShown;                // the air to air gun is the weapon: SMS shows its sight's button
 	protected int m_iHsiSeen = -1;             // the EHSI's mode last drawn, and when it changed: its name shows a second
@@ -228,10 +221,64 @@ class ISA_FC_Mfd
 		FrameSlot.SetOffsets(widget, 0, 0, 0, 0);
 	}
 
+	protected static array<float> Opacities()
+	{
+		if (!s_aOpacities)
+			s_aOpacities = {1, 0.55, 0.3, 0.8};
+		return s_aOpacities;
+	}
+
+	protected static array<string> Cautions()
+	{
+		if (!s_aCautions)
+			s_aCautions = {"", "", "", "ADC", "AFT|FUEL LOW", "ATF NOT|ENGAGED", "ANTI|SKID",
+				"AVIONICS|FAULT", "BUC", "CADC", "CABIN|PRESS", "ECM", "EEC", "ELEC SYS", "ENGINE|FAULT", "EQUIP|HOT", "FLCS|FAULT",
+				"FUEL/OIL|HOT", "FWD|FUEL LOW", "HOOK", "IFF", "INLET|ICING", "LE FLAPS", "NUCLEAR", "NWS|FAIL", "OVERHEAT", "OBOGS",
+				"PROBE HEAT", "RADAR|ALT", "SEAT NOT|ARMED", "SEC", "STORES|CONFIG"};
+		return s_aCautions;
+	}
+
+	protected static array<float> CautionX()
+	{
+		if (!s_aCautionX)
+			s_aCautionX = {97.4, 153.6, 209.7, 43.2, 99.6, 155.8, 212.3, 156.2, 98.5, 42.5,
+				211.2, 154.3, 98.9, 42.1, 41.4, 155.1, 43.6, 98.1, 100.0, 211.9, 154.7, 41.7, 42.9, 210.4, 211.5, 99.2, 210.8, 210.1,
+				155.4, 97.8, 41.0, 153.9};
+		return s_aCautionX;
+	}
+
+	protected static array<float> CautionY()
+	{
+		if (!s_aCautionY)
+			s_aCautionY = {22.0, 21.3, 20.6, 94.0, 93.3, 92.6, 103.6, 104.4, 57.4, 70.0, 67.9,
+				45.2, 69.3, 58.1, 34.7, 68.6, 105.8, 45.9, 105.1, 91.9, 56.7, 46.6, 82.1, 44.5, 79.9, 81.4, 56.0, 32.6, 80.6, 34.0,
+				22.7, 33.3};
+		return s_aCautionY;
+	}
+
+	protected static array<string> HsiNotes()
+	{
+		if (!s_aHsiNotes)
+			s_aHsiNotes = {"PLS/NAV", "NAV", "TACAN", "PLS/TACAN"};
+		return s_aHsiNotes;
+	}
+
+	protected static float Opacity()
+	{
+		array<float> opacities = Opacities();
+		return opacities[s_iOpacity];
+	}
+
+	protected static string HsiNote(int mode)
+	{
+		array<string> notes = HsiNotes();
+		return notes[Math.ClampInt(mode, 0, notes.Count() - 1)];
+	}
+
 	//! The cockpit's displays, followed by these on the player's screen
 	static void NextOpacity()
 	{
-		s_iOpacity = (s_iOpacity + 1) % OPACITIES.Count();
+		s_iOpacity = (s_iOpacity + 1) % Opacities().Count();
 	}
 
 	protected void BeginDisplays(ISA_FC_AircraftData data, bool overlay)
@@ -2389,17 +2436,20 @@ class ISA_FC_Mfd
 
 		Cell(0, 896, 1);
 		Rect(0, 0, 256, 128, 0xFF000000);
-		for (int i = 0; i < CAUTIONS.Count(); i++)
+		array<string> cautions = Cautions();
+		array<float> across = CautionX();
+		array<float> down = CautionY();
+		for (int i = 0; i < cautions.Count(); i++)
 		{
 			bool lit = test;
-			if (battery && m_Avionics && CAUTIONS[i] != "" && m_Avionics.m_aFaults.Contains(CAUTIONS[i]))
+			if (battery && m_Avionics && cautions[i] != "" && m_Avionics.m_aFaults.Contains(cautions[i]))
 				lit = true;
-			string legend = CAUTIONS[i];
+			string legend = cautions[i];
 			if (legend != "")
 				legend = WidgetManager.Translate("#ISA_FC_Caution_" + i.ToString());
 			legend.Replace("|", " ");
 			// the panel's cell is laid turned over (FlightGear's texture is mirrored there): the places too
-			LampHalf(256 - CAUTION_X[i] - 27, CAUTION_Y[i] - 6.5, 54, 13, legend, lit, AMBER, 6);
+			LampHalf(256 - across[i] - 27, down[i] - 6.5, 54, 13, legend, lit, AMBER, 6);
 		}
 
 		// the CMDS panel's windows: NO GO, GO, DISPENSE RDY above; the counts of O1, O2, CH and FL below
@@ -2761,7 +2811,7 @@ class ISA_FC_Mfd
 		if (now - m_fHsiChanged < 1)
 		{
 			Rect(c - 40, c + 18, 80, 18, 0xFF050607);
-			Label(c, c + 27, HSI_NOTES[Math.ClampInt(m_Avionics.m_iHsi, 0, HSI_NOTES.Count() - 1)], WHITE, 14);
+			Label(c, c + 27, HsiNote(m_Avionics.m_iHsi), WHITE, 14);
 		}
 	}
 
@@ -2969,7 +3019,7 @@ class ISA_FC_Mfd
 		array<float> down = {};
 		for (int level = ISA_FC_Threat.MISSILE; level >= ISA_FC_Threat.SEARCH; level--)
 		{
-			foreach (ISA_FC_Threat threat : ISA_FC_Threats.s_aThreats)
+			foreach (ISA_FC_Threat threat : ISA_FC_Threats.Threats())
 			{
 				if (threat.m_iLevel != level || shown >= most || !unnamed && threat.m_sSymbol == "U")
 					continue;
@@ -3111,7 +3161,7 @@ class ISA_FC_Mfd
 		bool on = battery && ISA_FC_Threats.s_bOn && m_Avionics;
 		float now = ISA_FC_Sensor.Now();
 		bool launched = false;
-		foreach (ISA_FC_Threat threat : ISA_FC_Threats.s_aThreats)
+		foreach (ISA_FC_Threat threat : ISA_FC_Threats.Threats())
 		{
 			if (on && threat.m_iLevel == ISA_FC_Threat.MISSILE)
 				launched = true;
@@ -4087,7 +4137,7 @@ class ISA_FC_Mfd
 		FrameSlot.SetPos(screen, m_fOriginX + left * m_fZoom, m_fOriginY + top * m_fZoom);
 		FrameSlot.SetSize(screen, side * m_fZoom, side * m_fZoom);
 		if (m_bOverlay)
-			screen.SetOpacity(OPACITIES[s_iOpacity]);
+			screen.SetOpacity(Opacity());
 		FeedLog(world, camera, look);
 		if (!shown)
 		{
@@ -5041,7 +5091,7 @@ class ISA_FC_Mfd
 		if (!m_Avionics)
 			return;
 		Label(SIZE * 0.5, SIZE * 0.5 - 12, "#ISA_FC_UI_MODE", WHITE, 18);
-		Label(SIZE * 0.5, SIZE * 0.5 + 10, HSI_NOTES[Math.ClampInt(m_Avionics.m_iHsi, 0, HSI_NOTES.Count() - 1)], WHITE, 18);
+		Label(SIZE * 0.5, SIZE * 0.5 + 10, HsiNote(m_Avionics.m_iHsi), WHITE, 18);
 		ISA_FC_Station station = ISA_FC_Nav.Tacan(m_Avionics.m_iTacan, m_Avionics.m_bTacanY);
 		string status = "#ISA_FC_UI_NO_SIGNAL";
 		if (station)
@@ -5120,7 +5170,7 @@ class ISA_FC_Mfd
 			int alpha = (colour >> 24) & 255;
 			if (colour == SEE_THROUGH)
 				alpha = 255;
-			colour = ARGB(Math.Round(alpha * OPACITIES[s_iOpacity]), 0, 0, 0);
+			colour = ARGB(Math.Round(alpha * Opacity()), 0, 0, 0);
 		}
 		else if (m_bOutside && colour == BACK)
 			colour = SEE_THROUGH;

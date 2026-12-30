@@ -55,7 +55,7 @@ class ISA_FC_EmitterComponent : ScriptComponent
 	[Attribute("-1", desc: "[km] An enemy aircraft this near is tracked. 0 never, -1 as usual for the radar")]
 	protected float m_fTrackRange;
 
-	protected static ref array<ISA_FC_EmitterComponent> s_aAll = {};
+	protected static ref array<ISA_FC_EmitterComponent> s_aAll;
 
 	protected bool m_bDestroyed;
 	protected float m_fSilentFrom;
@@ -64,6 +64,8 @@ class ISA_FC_EmitterComponent : ScriptComponent
 
 	static array<ISA_FC_EmitterComponent> All()
 	{
+		if (!s_aAll)
+			s_aAll = {};
 		return s_aAll;
 	}
 
@@ -77,12 +79,12 @@ class ISA_FC_EmitterComponent : ScriptComponent
 	override void OnPostInit(IEntity owner)
 	{
 		if (GetGame().InPlayMode())
-			s_aAll.Insert(this);
+			All().Insert(this);
 	}
 
 	override void OnDelete(IEntity owner)
 	{
-		s_aAll.RemoveItem(this);
+		All().RemoveItem(this);
 		super.OnDelete(owner);
 	}
 
@@ -197,8 +199,8 @@ class ISA_FC_Laser
 {
 	protected static const float KEPT = 1;     // [s] without word, the laser is off
 
-	static ref ISA_FC_Laser s_Server = new ISA_FC_Laser();
-	static ref ISA_FC_Laser s_Heard = new ISA_FC_Laser();
+	static ref ISA_FC_Laser s_Server;    // read it through Server()
+	static ref ISA_FC_Laser s_Heard;    // read it through Heard()
 
 	ref array<ref ISA_FC_Spot> m_aSpots = {};
 
@@ -210,6 +212,20 @@ class ISA_FC_Laser
 	static int s_iLaserTime = 8;        // [s] before impact the laser comes on by itself
 	static bool s_bTrainAg;             // training: ranges, but no weapon sees the spot
 	static bool s_bTrainAa = true;
+
+	static ISA_FC_Laser Server()
+	{
+		if (!s_Server)
+			s_Server = new ISA_FC_Laser();
+		return s_Server;
+	}
+
+	static ISA_FC_Laser Heard()
+	{
+		if (!s_Heard)
+			s_Heard = new ISA_FC_Laser();
+		return s_Heard;
+	}
 
 	static bool IsCode(int code)
 	{

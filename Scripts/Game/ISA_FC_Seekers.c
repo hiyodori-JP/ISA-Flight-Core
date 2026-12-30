@@ -478,7 +478,7 @@ class ISA_FC_MaverickSight
 
 			{
 
-				ISA_FC_Spot spot = ISA_FC_Laser.s_Heard.Of(m_iSpot);
+				ISA_FC_Spot spot = ISA_FC_Laser.Heard().Of(m_iSpot);
 
 				if (spot)
 
@@ -572,7 +572,7 @@ class ISA_FC_MaverickSight
 
 		float widest = Math.Cos(10 * Math.DEG2RAD);
 
-		foreach(ISA_FC_Spot found : ISA_FC_Laser.s_Heard.m_aSpots)
+		foreach(ISA_FC_Spot found : ISA_FC_Laser.Heard().m_aSpots)
 
 		{
 
@@ -646,7 +646,7 @@ class ISA_FC_MaverickSight
 
 		m_Lock = RplId.Invalid();
 
-		foreach(ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach(ISA_FC_Target target : ISA_FC_Contacts.Targets())
 
 		{
 
@@ -750,7 +750,7 @@ class ISA_FC_HarmSight
 
 		}
 
-		foreach(ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach(ISA_FC_Target target : ISA_FC_Contacts.Targets())
 
 		{
 
@@ -961,7 +961,7 @@ class ISA_FC_Hts
 
 		float now = ISA_FC_Sensor.Now();
 
-		foreach(ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach(ISA_FC_Target target : ISA_FC_Contacts.Targets())
 
 		{
 

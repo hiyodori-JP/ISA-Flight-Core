@@ -1027,7 +1027,7 @@ class ISA_FC_Avionics
 	{
 		if (m_bMain && Read(switches, "RWR", 1) > 0)
 		{
-			foreach (ISA_FC_Threat threat : ISA_FC_Threats.s_aThreats)
+			foreach (ISA_FC_Threat threat : ISA_FC_Threats.Threats())
 				if (threat.m_iLevel != ISA_FC_Threat.SEARCH) return true;
 		}
 		return false;

@@ -442,12 +442,40 @@ class ISA_FC_Flares
 	protected static const float BURN = 4.5;      // [s]
 	protected static const float DRAG = 0.9;      // [1/s] how fast it loses its speed through the air
 
-	protected static ref array<ParticleEffectEntity> s_aEffects = {};
-	protected static ref array<vector> s_aPlaces = {};
-	protected static ref array<vector> s_aSpeeds = {};
-	protected static ref array<float> s_aAges = {};
+	protected static ref array<ParticleEffectEntity> s_aEffects;
+	protected static ref array<vector> s_aPlaces;
+	protected static ref array<vector> s_aSpeeds;
+	protected static ref array<float> s_aAges;
 	protected static float s_fLast;
 	protected static bool s_bTicking;
+
+	protected static array<ParticleEffectEntity> Effects()
+	{
+		if (!s_aEffects)
+			s_aEffects = {};
+		return s_aEffects;
+	}
+
+	protected static array<vector> Places()
+	{
+		if (!s_aPlaces)
+			s_aPlaces = {};
+		return s_aPlaces;
+	}
+
+	protected static array<vector> Speeds()
+	{
+		if (!s_aSpeeds)
+			s_aSpeeds = {};
+		return s_aSpeeds;
+	}
+
+	protected static array<float> Ages()
+	{
+		if (!s_aAges)
+			s_aAges = {};
+		return s_aAges;
+	}
 
 	//! \param flares, bundles how many left the aircraft
 	static void Drop(IEntity aircraft, vector velocity, int flares, int bundles)
@@ -477,14 +505,14 @@ class ISA_FC_Flares
 			if (!effect)
 				continue;
 			effect.SetUseFrameEvent(true);
-			s_aEffects.Insert(effect);
-			s_aPlaces.Insert(place);
-			s_aSpeeds.Insert(velocity + away);
-			s_aAges.Insert(0);
+			Effects().Insert(effect);
+			Places().Insert(place);
+			Speeds().Insert(velocity + away);
+			Ages().Insert(0);
 		}
 		for (int j = 0; j < bundles; j++)
 			ISA_FC_Effect.SpawnLoose(world, CHAFF, rear - mat[1] * 2);
-		if (!s_bTicking && !s_aEffects.IsEmpty())
+		if (!s_bTicking && !Effects().IsEmpty())
 		{
 			s_bTicking = true;
 			s_fLast = ISA_FC_Sensor.Now();
@@ -513,10 +541,14 @@ class ISA_FC_Flares
 		float now = ISA_FC_Sensor.Now();
 		float dt = Math.Clamp(now - s_fLast, 0, 0.1);
 		s_fLast = now;
-		for (int i = s_aEffects.Count() - 1; i >= 0; i--)
+		array<ParticleEffectEntity> effects = Effects();
+		array<vector> places = Places();
+		array<vector> speeds = Speeds();
+		array<float> ages = Ages();
+		for (int i = effects.Count() - 1; i >= 0; i--)
 		{
-			ParticleEffectEntity effect = s_aEffects[i];
-			float age = s_aAges[i] + dt;
+			ParticleEffectEntity effect = effects[i];
+			float age = ages[i] + dt;
 			if (!effect || age > BURN)
 			{
 				if (effect)
@@ -524,23 +556,23 @@ class ISA_FC_Flares
 					effect.SetDeleteWhenStopped(true);
 					effect.StopEmission();
 				}
-				s_aEffects.Remove(i);
-				s_aPlaces.Remove(i);
-				s_aSpeeds.Remove(i);
-				s_aAges.Remove(i);
+				effects.Remove(i);
+				places.Remove(i);
+				speeds.Remove(i);
+				ages.Remove(i);
 				continue;
 			}
-			vector speed = s_aSpeeds[i] * Math.Pow(2.718282, -DRAG * dt) - vector.Up * 9.81 * dt;
-			vector place = s_aPlaces[i] + speed * dt;
-			s_aSpeeds[i] = speed;
-			s_aPlaces[i] = place;
-			s_aAges[i] = age;
+			vector speed = speeds[i] * Math.Pow(2.718282, -DRAG * dt) - vector.Up * 9.81 * dt;
+			vector place = places[i] + speed * dt;
+			speeds[i] = speed;
+			places[i] = place;
+			ages[i] = age;
 			vector mat[4];
 			Way(speed, place, mat);
 			effect.SetWorldTransform(mat);
 			effect.Update();
 		}
-		if (s_aEffects.IsEmpty())
+		if (effects.IsEmpty())
 		{
 			s_bTicking = false;
 			GetGame().GetCallqueue().Remove(Tick);

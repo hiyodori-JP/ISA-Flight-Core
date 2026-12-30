@@ -66,12 +66,19 @@ class ISA_FC_Target
 //! Pilot's machine: what the server has told
 class ISA_FC_Contacts
 {
-	static ref array<ref ISA_FC_Target> s_aTargets = {};
+	static ref array<ref ISA_FC_Target> s_aTargets;     // read it through Targets()
 	protected static const float KEPT = 1.6;   // [s] without word, it is gone
+
+	static array<ref ISA_FC_Target> Targets()
+	{
+		if (!s_aTargets)
+			s_aTargets = {};
+		return s_aTargets;
+	}
 
 	static ISA_FC_Target Find(RplId id)
 	{
-		foreach (ISA_FC_Target target : s_aTargets)
+		foreach (ISA_FC_Target target : Targets())
 		{
 			if (target.m_Id == id)
 				return target;
@@ -86,7 +93,7 @@ class ISA_FC_Contacts
 		{
 			target = new ISA_FC_Target();
 			target.m_Id = id;
-			s_aTargets.Insert(target);
+			Targets().Insert(target);
 		}
 		target.m_vPosition = position;
 		target.m_vVelocity = velocity;
@@ -98,12 +105,13 @@ class ISA_FC_Contacts
 	static void Prune()
 	{
 		float now = ISA_FC_Sensor.Now();
-		for (int i = s_aTargets.Count() - 1; i >= 0; i--)
+		array<ref ISA_FC_Target> targets = Targets();
+		for (int i = targets.Count() - 1; i >= 0; i--)
 		{
-			float age = now - s_aTargets[i].m_fTime;
+			float age = now - targets[i].m_fTime;
 			// a time ahead of now: left over from another game
 			if (age > KEPT || age < -1)
-				s_aTargets.Remove(i);
+				targets.Remove(i);
 		}
 	}
 }

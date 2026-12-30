@@ -854,7 +854,7 @@ class ISA_FC_Hud
 			// the heat seeker's target: a circle on it
 			if (weapons.m_Seeker != RplId.Invalid())
 			{
-				foreach (ISA_FC_Target held : ISA_FC_Contacts.s_aTargets)
+				foreach (ISA_FC_Target held : ISA_FC_Contacts.Targets())
 				{
 					if (held.m_Id != weapons.m_Seeker)
 						continue;

@@ -721,7 +721,7 @@ class ISA_FC_Ded
 			case "DLNK":
 				// the friendly aircraft the server shares (ISA_FC_Contacts): number, bearing, range, height
 				array<ISA_FC_Target> friends = {};
-				foreach (ISA_FC_Target contact : ISA_FC_Contacts.s_aTargets)
+				foreach (ISA_FC_Target contact : ISA_FC_Contacts.Targets())
 				{
 					if ((contact.m_iFlags & ISA_FC_Target.FRIEND) != 0 && (contact.m_iFlags & ISA_FC_Target.AIR) != 0)
 						friends.Insert(contact);
@@ -843,7 +843,7 @@ class ISA_FC_Ded
 			case "HARM":
 				// the threats the receiver knows stand in for the table
 				array<string> table = {};
-				foreach (ISA_FC_Threat threat : ISA_FC_Threats.s_aThreats)
+				foreach (ISA_FC_Threat threat : ISA_FC_Threats.Threats())
 				{
 					if (table.Count() < 5 && !table.Contains(threat.m_sSymbol))
 						table.Insert(threat.m_sSymbol);

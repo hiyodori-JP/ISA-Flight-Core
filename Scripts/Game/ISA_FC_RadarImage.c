@@ -140,7 +140,7 @@ class ISA_FC_SarPatch
 	{
 		m_aObjects.Clear();
 		world.QueryEntitiesBySphere(m_vCentre, SIZE * 0.71, AddBuilding, null, EQueryEntitiesFlags.STATIC);
-		foreach (ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach (ISA_FC_Target target : ISA_FC_Contacts.Targets())
 		{
 			if (!target.IsAir())
 				m_aObjects.Insert(target.m_vPosition);

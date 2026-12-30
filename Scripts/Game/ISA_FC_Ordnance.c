@@ -45,7 +45,7 @@ class ISA_FC_Ordnance
 	protected static const ResourceName PLUME = "{6C2F1A7E9B4DD10B}Particles/Jet/ISA_FC_Missile.ptc";
 	protected static const float SUSTAIN_SMOKE = 0.45;  // the sustainer gives this share of the booster's smoke
 
-	protected static ref array<ref ISA_FC_Shot> s_aShots = {};
+	protected static ref array<ref ISA_FC_Shot> s_aShots;
 	protected static bool s_bTicking;
 	protected static float s_fLast;
 	protected static int s_iSerial;
@@ -223,13 +223,20 @@ class ISA_FC_Ordnance
 		}
 	}
 
+	protected static array<ref ISA_FC_Shot> Shots()
+	{
+		if (!s_aShots)
+			s_aShots = {};
+		return s_aShots;
+	}
+
 	//! Missiles homing on this one with their own radar
 	static void Homing(RplId target, notnull array<ISA_FC_Shot> found)
 	{
 		found.Clear();
 		if (target == RplId.Invalid())
 			return;
-		foreach (ISA_FC_Shot shot : s_aShots)
+		foreach (ISA_FC_Shot shot : Shots())
 		{
 			if (shot.m_bActive && !shot.m_bDone && shot.m_Target == target && shot.m_Weapon
 				&& shot.m_Weapon.m_eKind == ISA_FC_EWeapon.RADAR_MISSILE)
@@ -241,7 +248,7 @@ class ISA_FC_Ordnance
 	static void Flying(IEntity shooter, notnull array<ISA_FC_Shot> found)
 	{
 		found.Clear();
-		foreach (ISA_FC_Shot shot : s_aShots)
+		foreach (ISA_FC_Shot shot : Shots())
 		{
 			if (shot.m_Shooter == shooter && !shot.m_bDone && shot.m_bHasAim && shot.m_Weapon
 				&& shot.m_Weapon.m_eKind == ISA_FC_EWeapon.RADAR_MISSILE && shot.m_Target != RplId.Invalid())
@@ -354,7 +361,7 @@ class ISA_FC_Ordnance
 				shot.m_bHasAim = true;
 			}
 		}
-		s_aShots.Insert(shot);
+		Shots().Insert(shot);
 		if (s_bTicking)
 			return;
 		s_bTicking = true;
@@ -364,7 +371,7 @@ class ISA_FC_Ordnance
 
 	static bool MissileSupport(IEntity shooter, IEntity pilot, int serial, bool tracking, vector point, vector velocity)
 	{
-		foreach (ISA_FC_Shot shot : s_aShots)
+		foreach (ISA_FC_Shot shot : Shots())
 		{
 			if (shot.m_iSerial != serial || shot.m_Shooter != shooter || shot.m_bDone || shot.m_bActive || !shot.m_Weapon
 				|| shot.m_Target == RplId.Invalid() || (shot.m_bAuthority && shot.m_Pilot != pilot))
@@ -398,7 +405,7 @@ class ISA_FC_Ordnance
 	//! A copy on another machine: the server has seen it burst
 	static void Remove(IEntity shooter, int serial)
 	{
-		foreach (ISA_FC_Shot shot : s_aShots)
+		foreach (ISA_FC_Shot shot : Shots())
 		{
 			if (!shot.m_bAuthority && !shot.m_bDone && shot.m_Weapon && shot.m_Shooter == shooter && shot.m_iSerial == serial)
 			{
@@ -412,7 +419,7 @@ class ISA_FC_Ordnance
 	static void Decoy(IEntity aircraft, vector flare, vector flareVelocity, bool hasFlare, bool hasChaff)
 	{
 		RplId id = ISA_FC_Sensor.IdOf(aircraft);
-		foreach (ISA_FC_Shot shot : s_aShots)
+		foreach (ISA_FC_Shot shot : Shots())
 		{
 			if (!shot.m_bAuthority || !shot.m_Weapon || shot.m_Target != id || shot.m_bDone)
 				continue;
@@ -451,9 +458,10 @@ class ISA_FC_Ordnance
 		float dt = Math.Clamp(now - s_fLast, 0, 0.1);
 		s_fLast = now;
 		BaseWorld world = GetGame().GetWorld();
-		for (int i = s_aShots.Count() - 1; i >= 0; i--)
+		array<ref ISA_FC_Shot> shots = Shots();
+		for (int i = shots.Count() - 1; i >= 0; i--)
 		{
-			ISA_FC_Shot shot = s_aShots[i];
+			ISA_FC_Shot shot = shots[i];
 			float left = dt;
 			while (left > 0.0001 && !shot.m_bDone)
 			{
@@ -462,11 +470,11 @@ class ISA_FC_Ordnance
 				Advance(world, shot, step);
 			}
 			if (shot.m_bDone)
-				s_aShots.Remove(i);
+				shots.Remove(i);
 			else if (shot.m_fDelay <= 0)
 				Show(world, shot);
 		}
-		if (s_aShots.IsEmpty())
+		if (shots.IsEmpty())
 		{
 			s_bTicking = false;
 			GetGame().GetCallqueue().Remove(Tick);
@@ -559,9 +567,9 @@ class ISA_FC_Ordnance
 	protected static void Paveway(BaseWorld world, ISA_FC_Shot shot, float dt)
 	{
 		ISA_FC_WeaponData weapon = shot.m_Weapon;
-		ISA_FC_Laser spots = ISA_FC_Laser.s_Server;
+		ISA_FC_Laser spots = ISA_FC_Laser.Server();
 		if (!shot.m_bAuthority)
-			spots = ISA_FC_Laser.s_Heard;
+			spots = ISA_FC_Laser.Heard();
 		spots.Prune();
 
 		// the one it was following, else the one nearest the middle of its view
@@ -799,9 +807,9 @@ class ISA_FC_Ordnance
 		if (weapon.m_eSeeker == ISA_FC_ESeeker.LASER)
 		{
 			// follows the spot nearest to where it was last seen; without one it flies on to that place
-			ISA_FC_Laser spots = ISA_FC_Laser.s_Server;
+			ISA_FC_Laser spots = ISA_FC_Laser.Server();
 			if (!shot.m_bAuthority)
-				spots = ISA_FC_Laser.s_Heard;
+				spots = ISA_FC_Laser.Heard();
 			ISA_FC_Spot spot = spots.Near(shot.m_vAim, 150, shot.m_iCode);
 			if (!spot || !InSight(world, shot, spot.m_vPosition))
 				return;

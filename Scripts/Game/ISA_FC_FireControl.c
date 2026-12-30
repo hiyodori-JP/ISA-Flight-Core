@@ -1190,7 +1190,7 @@ class ISA_FC_FireControl
 		float now = ISA_FC_Sensor.Now();
 		if (m_bUncaged)
 		{
-			foreach (ISA_FC_Target followed : ISA_FC_Contacts.s_aTargets)
+			foreach (ISA_FC_Target followed : ISA_FC_Contacts.Targets())
 			{
 				if (followed.m_Id == m_Followed && Follows(missile, state, followed, now))
 				{
@@ -1213,7 +1213,7 @@ class ISA_FC_FireControl
 			if (vector.Dot(head, state.m_vForward) > Math.Cos(missile.m_fSeekerGimbal * Math.DEG2RAD))
 				bore = head;
 		}
-		foreach (ISA_FC_Target target : ISA_FC_Contacts.s_aTargets)
+		foreach (ISA_FC_Target target : ISA_FC_Contacts.Targets())
 		{
 			if (!target.IsAir())
 				continue;
