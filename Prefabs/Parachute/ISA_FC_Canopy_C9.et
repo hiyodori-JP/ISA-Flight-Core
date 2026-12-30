@@ -1,0 +1,10 @@
+GenericEntity {
+ ID "6C2F1A7E9B4DEC40"
+ components {
+  MeshObject "{6C2F1A7E9B4DEC41}" {
+   Object "{6C2F1A7E9B4DEC10}Assets/Parachute/ISA_FC_Canopy_C9.xob"
+  }
+  Hierarchy "{6C2F1A7E9B4DEC42}" {
+  }
+ }
+}

@@ -1152,6 +1152,7 @@ class ISA_FC_PilotController
 					m_Plane.ToggleEngine();
 				break;
 			case "THR_IDLE": m_Plane.ThrottleDetent(); break;
+			case "FC_EJECT": ISA_FC_Ejection.Request(m_Plane); break;
 		}
 		if (!m_Weapons)
 			return;

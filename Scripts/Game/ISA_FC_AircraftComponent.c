@@ -93,6 +93,9 @@ class ISA_FC_AircraftComponent : ScriptComponent
 	protected ref array<int> m_aSwitchStates = {};
 	protected ref ISA_FC_Avionics m_Avionics;
 	[RplProp()]
+	protected bool m_bEjected;                        // for good: the canopy and the seats are gone
+	protected bool m_bCanopyTaken;
+	[RplProp()]
 	protected int m_iAutopilotMode = 1;
 	protected int m_iLastReportedAutopilot = 1;
 	protected IEntity m_AutopilotPilot;
@@ -295,6 +298,34 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		vector arm = deployedTip - hinge;
 		vector tip = hinge + ISA_VC_Math.Rotate(arm, "1 0 0", Math.Cos(angle), Math.Sin(angle));
 		return GetOwner().CoordToParent(tip);
+	}
+
+	bool HasEjected()
+	{
+		return m_bEjected;
+	}
+
+	void ServerEjected()
+	{
+		m_bEjected = true;
+		Replication.BumpMe();
+	}
+
+	//! \return true the first time on this machine: the canopy is thrown off once, however many seats leave
+	bool TakeCanopy()
+	{
+		if (m_bCanopyTaken)
+			return false;
+		m_bCanopyTaken = true;
+		return true;
+	}
+
+	//! A moving part as drawn on this machine. \return null if it is not drawn
+	IEntity Attachment(string attachment)
+	{
+		if (!m_Airframe || attachment.IsEmpty())
+			return null;
+		return m_Airframe.FindAttachment(attachment);
 	}
 
 	bool GetAirframeAttachmentWorld(string attachment, vector offset, out vector point)
@@ -2005,6 +2036,8 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		m_Airframe.Update(owner, m_Data.m_Gear, m_Environment, m_State, m_Inputs,
 			ISA_FC_Engine.Nozzle(m_State, m_Data.m_Engine.m_fIdleRpm), m_Data.m_Engine.m_fIdleRpm,
 			m_Controller != null, m_ObserverControls != null, m_bCarrierLaunchBarModel && m_Inputs.m_bLaunchBarDown);
+		if (m_bEjected && m_Data.m_Ejection)
+			m_Airframe.HideEjected(m_Data.m_Ejection);
 		if (m_Data.m_Cockpit && !m_Data.m_Cockpit.m_sLampSheet.IsEmpty())
 		{
 			ISA_FC_DisplayStation station;

@@ -81,6 +81,58 @@ modded class SCR_PlayerController
 		return plane;
 	}
 
+	void ISA_FC_SendEject(RplId aircraft)
+	{
+		Rpc(ISA_FC_RpcAsk_Eject, aircraft);
+	}
+
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void ISA_FC_RpcAsk_Eject(RplId aircraft)
+	{
+		if (!GetControlledEntity())
+			return;
+		ISA_FC_AircraftComponent plane = ISA_FC_Flown(aircraft);
+		if (plane)
+			ISA_FC_Ejection.Server(plane);
+	}
+
+	//! \param pose yaw, roll and how far the canopy is open
+	void ISA_FC_SendChute(RplId chute, vector pos, vector velocity, vector pose, bool landed)
+	{
+		if (landed)
+			Rpc(ISA_FC_RpcAsk_ChuteLanded, chute, pos, pose);
+		else
+			Rpc(ISA_FC_RpcAsk_Chute, chute, pos, velocity, pose);
+	}
+
+	[RplRpc(RplChannel.Unreliable, RplRcver.Server)]
+	protected void ISA_FC_RpcAsk_Chute(RplId chute, vector pos, vector velocity, vector pose)
+	{
+		ISA_FC_ParachuteComponent component = ISA_FC_Ridden(chute);
+		if (component)
+			component.Receive(pos, velocity, pose, false);
+	}
+
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	protected void ISA_FC_RpcAsk_ChuteLanded(RplId chute, vector pos, vector pose)
+	{
+		ISA_FC_ParachuteComponent component = ISA_FC_Ridden(chute);
+		if (component)
+			component.Receive(pos, vector.Zero, pose, true);
+	}
+
+	//! \return null unless it is this player's own parachute
+	protected ISA_FC_ParachuteComponent ISA_FC_Ridden(RplId chute)
+	{
+		IEntity entity = ISA_FC_Sensor.EntityOf(chute);
+		if (!entity)
+			return null;
+		ISA_FC_ParachuteComponent component = ISA_FC_ParachuteComponent.Cast(entity.FindComponent(ISA_FC_ParachuteComponent));
+		if (!component || component.GetOccupantPlayer() <= 0 || component.GetOccupantPlayer() != GetPlayerId())
+			return null;
+		return component;
+	}
+
 	void ISA_FC_AskLaunch(RplId aircraft, string weapon, RplId target, vector position, vector velocity, vector forward, vector aim, int code)
 	{
 		Rpc(ISA_FC_RpcAsk_Launch, aircraft, weapon, target, position, velocity, forward, aim, code);
