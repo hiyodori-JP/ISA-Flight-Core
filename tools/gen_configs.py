@@ -537,10 +537,19 @@ def arsenal():
                         fMaxG=24, fNavGain=4, fGuideDelay=0.6, fBattery=190, fSeekerRange=16000,
                         fSeekerView=15, fSeekerGimbal=60, bAllAspect=True, fDecoyResistance=0.86,
                         fArmTime=2, fFuze=10, fDamage=260, fBlastRadius=19, iCharges=1)),
+        # the 2.75 inch rocket of docs/Rockets.md, with the game's own M229 warhead
+        (0x7848, weapon("HYDRA70", kind=5,
+                        sPublicReference="Hydra 70 (Mk 66 motor, M229 warhead): 70 mm, unguided",
+                        fLength=1.68, fMass=15, fDiameter=0.07, fDragCoefficient=0.4, fPropellant=3.2,
+                        fBoostThrust=6000, fBoostTime=1.1, fBattery=30, fArmTime=0.3, fDamage=60,
+                        fBlastRadius=8, iCharges=1,
+                        sWarhead="{E010E4F56E16252C}Prefabs/Weapons/Warheads/Warhead_Hydra70_HE_M229.et")),
     ]
     extra_stores = [(0x7842, store("AIM7", "AIM7", "AIM-7P Sparrow (Block I)", "AIM7", 1, mass=45, drag=0.0006)),
                     (0x7843, store("AIM54", "AIM54", "AIM-54C Phoenix (ECCM/Sealed)", "AIM54", 1, mass=45, drag=0.0006)),
-                    *F15_EXTRA_STORES]
+                    *F15_EXTRA_STORES,
+                    (0x7849, store("LAU61", "LAU61", "LAU-61 (19x Hydra 70)", "HYDRA70", 19, mass=40, drag=0.0030,
+                                   sRack=bomb_model("LAU-61", 0xEA50)))]
     out = ["ISA_FC_Arsenal {"]
     for field, kind, items, extra in (("m_aWeapons", "ISA_FC_WeaponData", WEAPONS, extra_weapons),
                                       ("m_aStores", "ISA_FC_StoreData", STORES, extra_stores),

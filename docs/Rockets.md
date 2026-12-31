@@ -40,3 +40,11 @@ ISA_FC_StoreData "{...}" {
 ```
 
 `m_sModel` を空にすると、飛行中のロケットは光跡だけで表示され、ポッドの中のロケットは描画しません。
+
+## 標準の19連装ポッド
+
+COREの `ISA_FC_Weapons.conf` に、ロケット `HYDRA70` と19連装ポッド `LAU61`（LAU-61、19発）を用意しています。機体側はステーションの `m_sAllowed` に `LAU61` を加えるだけで使えます。
+
+- ポッドのモデル: `Assets/Weapons/Ammo/LAU-61`（[tools/gen_lau61.py](../tools/gen_lau61.py) が書き出す自作モデル。寸法は公開値の全長1.68 m、直径0.403 m）
+- Prefab: `Prefabs/Weapons/Ammo/LAU-61/ISA_FC_Missile_LAU61.et`
+- `m_sModel` は空なので、飛行中は光跡だけを表示します。
