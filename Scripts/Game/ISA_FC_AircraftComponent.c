@@ -1439,6 +1439,19 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		return trace;
 	}
 
+	//! People are no ground: one under a wheel or a wing would lift her like a jack. What they carry goes with them
+	protected bool NotPerson(notnull IEntity e, vector start = "0 0 0", vector dir = "0 0 0")
+	{
+		IEntity entity = e;
+		while (entity)
+		{
+			if (ChimeraCharacter.Cast(entity))
+				return false;
+			entity = entity.GetParent();
+		}
+		return true;
+	}
+
 	protected void Probe(BaseWorld world, IEntity owner, IEntity pilot, vector point, ISA_FC_Contact contact)
 	{
 		contact.m_bValid = false;
@@ -1446,7 +1459,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 		TraceParam trace = AirframeTrace(owner, pilot);
 		trace.Start = point + Vector(0, 1.5, 0);
 		trace.End = point - Vector(0, 4, 0);
-		float share = world.TraceMove(trace, null);
+		float share = world.TraceMove(trace, NotPerson);
 		if (share >= 1)
 			return;
 
@@ -1506,7 +1519,7 @@ class ISA_FC_AircraftComponent : ScriptComponent
 			vector offset = m_State.Turned(m_Model.PointOffset(i));
 			trace.Start = before + offset;
 			trace.End = m_State.m_vPosition + offset;
-			float share = world.TraceMove(trace, null);
+			float share = world.TraceMove(trace, NotPerson);
 			if (share >= 1)
 				continue;
 
